@@ -31,6 +31,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "glyph-replay":
+            from .glyph_replay import glyph_replay
+            report, _ = glyph_replay(Path(args.discovery), Path(args.holdout), blind_id=args.blind_id,
+                                     variant=args.variant, roi_id=args.roi_id)
+            print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
+            return 0
         if args.command == "symbol-compare":
             import cv2
             from .symbol_comparison import compare_reported_and_laser_symbols
@@ -272,6 +278,13 @@ def build_parser() -> argparse.ArgumentParser:
         description="Blinded signal validation pipeline for laser captures.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    replay = subparsers.add_parser("glyph-replay", help="Compare a saved shape against a separate local run.")
+    replay.add_argument("--discovery", required=True, help="Folder of the unblinded discovery experiment.")
+    replay.add_argument("--holdout", required=True, help="Folder of a different unblinded holdout experiment.")
+    replay.add_argument("--blind-id", required=True, help="Saved discovery frame's blind ID.")
+    replay.add_argument("--variant", required=True, help="Saved preprocessing variant for both runs.")
+    replay.add_argument("--roi-id", required=True, help="Saved discovery candidate crop ID.")
 
     from .branding import BRAND_FONT_VARIANTS
     compare_symbols = subparsers.add_parser(
