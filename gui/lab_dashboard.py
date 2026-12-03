@@ -1720,16 +1720,24 @@ class LabDashboardWindow(QMainWindow):
     def show_system_check(self) -> None:
         try:
             record = collect_diagnostics(self.experiment_dir)
+            runtime = record.get("runtime", {})
             dependencies = record.get("dependencies", {})
             ocr = record.get("ocr", {})
             fixtures = record.get("fixtures", {})
             lines = [
                 f"LaserLab {record.get('laserlab_version', 'unknown')}",
-                f"Python {record.get('runtime', {}).get('python_version', 'unknown')}",
-                f"Packaged app: {'yes' if record.get('runtime', {}).get('frozen') else 'no'}",
-                "",
-                "Core dependencies:",
+                f"Python {runtime.get('python_version', 'unknown')}",
+                f"Packaged app: {'yes' if runtime.get('frozen') else 'no'}",
             ]
+            identity = runtime.get("build_identity")
+            if identity:
+                lines.extend([
+                    f"Build: {identity['build_channel']} / {identity['target']}",
+                    f"Source revision: {identity['source_revision']}",
+                ])
+            elif runtime.get("frozen"):
+                lines.append("Build identity: not embedded or unavailable")
+            lines.extend(["", "Core dependencies:"])
             for name in ("numpy", "opencv", "PyQt5", "pytesseract"):
                 item = dependencies.get(name, {})
                 version = f" {item.get('version')}" if item.get("version") else ""

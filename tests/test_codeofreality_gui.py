@@ -47,7 +47,9 @@ class CodeOfRealityFontGuiTests(unittest.TestCase):
     def test_system_check_separates_english_tesseract_from_font_templates(self):
         record = {
             "laserlab_version": "test",
-            "runtime": {"python_version": "3.11", "frozen": True},
+            "runtime": {"python_version": "3.11", "frozen": True, "build_identity": {
+                "build_channel": "candidate", "target": "windows-x86_64", "source_revision": "a" * 40,
+            }},
             "dependencies": {},
             "native_runtime": {},
             "fixtures": {"catalog_valid": True, "bundled_file_count": 1, "redistributable_count": 1},
@@ -67,14 +69,30 @@ class CodeOfRealityFontGuiTests(unittest.TestCase):
             patch("gui.lab_dashboard.collect_diagnostics", return_value=record),
             patch("gui.lab_dashboard.QMessageBox.information") as notice,
         ):
-            self.window.show_system_check()
+            self.window.system_check_action.trigger()
         message = notice.call_args.args[2]
+        self.assertIn("Build: candidate / windows-x86_64", message)
+        self.assertIn("Source revision: " + "a" * 40, message)
         self.assertIn("Tesseract OCR: available", message)
         self.assertIn("English / eng", message)
         self.assertIn("CodeOfReality template OCR: disabled", message)
         self.assertIn("6/7", message)
         self.assertIn("oracle: missing", message)
         self.assertIn(".ttf glyph references do not replace or train Tesseract", message)
+
+    def test_system_check_does_not_guess_missing_build_identity(self):
+        record = {"runtime": {"frozen": True}}
+        with (
+            patch("gui.lab_dashboard.collect_diagnostics", return_value=record),
+            patch("gui.lab_dashboard.QMessageBox.information") as notice,
+        ):
+            self.window.system_check_action.trigger()
+            message = notice.call_args.args[2]
+            self.assertIn("Build identity: not embedded or unavailable", message)
+            self.assertNotIn("Source revision:", message)
+            record["runtime"]["frozen"] = False
+            self.window.system_check_action.trigger()
+            self.assertNotIn("Build identity:", notice.call_args.args[2])
 
     def test_enabling_font_ocr_with_missing_references_warns_not_falls_back(self):
         with (
