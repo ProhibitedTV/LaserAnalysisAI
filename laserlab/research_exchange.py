@@ -174,6 +174,8 @@ def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = Fals
     aggregate = _obj(run.get("aggregate_statistics"))
     inference = _obj(aggregate.get("inference"))
     configuration = _obj(run.get("analysis_configuration"))
+    detectors = configuration.get("detectors")
+    detector_names = detectors if isinstance(detectors, list) else []
     demo = run.get("experiment_purpose") == "demo" or manifest.get("experiment_purpose") == "demo"
     status = _enum(inference.get("status"), {"tested", "insufficient_independent_samples", "not_tested"})
     supported = aggregate.get("statistics_version") == STATISTICS_VERSION
@@ -220,7 +222,7 @@ def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = Fals
                    "protocol": _enum(run.get("protocol"), PROTOCOLS),
                    "primary_metric": _enum(aggregate.get("primary_metric"), METRICS),
                    "preprocessing_profile": _enum(run.get("profile"), {"baseline", "wide"}),
-                   "detectors": sorted({value for value in (configuration.get("detectors") or []) if isinstance(value, str)} & set(DEFAULT_DETECTORS)),
+                   "detectors": sorted({value for value in detector_names if isinstance(value, str)} & set(DEFAULT_DETECTORS)),
                    "preprocessing_intensity": _enum(configuration.get("preprocessing_intensity"), {"standard", "wide"}),
                    "control_generation": _enum(configuration.get("control_generation"), {"none", "standard", "strict"}),
                    "roi": {key: _number(roi.get(key), 0) for key in ("x", "y", "width", "height")},

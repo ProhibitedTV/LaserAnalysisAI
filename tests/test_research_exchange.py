@@ -89,6 +89,21 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(setup["projection_distance_meters"], 1.5)
         self.assertNotIn(str(10**400), output.getvalue())
 
+    def test_cli_preview_does_not_infer_detectors_from_malformed_metadata(self):
+        for stored, expected in (
+            (42, []),
+            ({"ocr": False, "PRIVATE method": True}, []),
+            (["ocr", "ocr", ["PRIVATE method"]], ["ocr"]),
+        ):
+            with self.subTest(stored=stored):
+                self.run["analysis_configuration"]["detectors"] = stored
+                self.save()
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+                self.assertEqual(json.loads(output.getvalue())["document"]["method"]["detectors"], expected)
+                self.assertNotIn("PRIVATE", output.getvalue())
+
     def test_default_document_is_allow_listed_and_source_artifacts_are_preserved(self):
         files = list(self.experiment.rglob("*.json"))
         before = directory_fingerprint(files)
