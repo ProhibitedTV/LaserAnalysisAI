@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from laserlab.cli import main
-from laserlab.font_ocr import _source_mask, reference_font_identity
+from laserlab.font_ocr import CodeOfRealityTemplateAdapter, _source_mask, reference_font_identity
 
 
 FIXTURE_DIR = Path(__file__).resolve().parents[1] / "docs" / "field-test"
@@ -72,7 +72,6 @@ class FieldOCRFixtureTests(unittest.TestCase):
         self.assertEqual(result["comparison_complete"], complete)
         self.assertEqual(code, 0 if complete else 2)
 
-
     def test_symbol_comparison_preserves_blank_control_and_measured_tie(self):
         geometric = str(FIXTURE_DIR / "geometric.png")
         blank = str(FIXTURE_DIR / "blank.png")
@@ -113,6 +112,45 @@ class FieldOCRFixtureTests(unittest.TestCase):
         self.assertFalse(summary["statistical_significance_estimated"])
         self.assertEqual(result["independent_replicates"], 0)
         self.assertFalse(result["language_or_common_origin_established"])
+
+
+    def test_calibration_reconciles_outcomes_without_treating_missing_fonts_as_zero_hits(self):
+        selected = ("oracle", "classic")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(["font-calibrate", "--variant", ",".join(selected)])
+        result = json.loads(output.getvalue())
+        self.assertEqual(result["variant_count"], len(selected))
+        self.assertEqual(
+            result["selected_references"], [reference_font_identity(variant) for variant in selected],
+        )
+        self.assertEqual([row["variant"] for row in result["variants"]], list(selected))
+        self.assertEqual(result["purpose"], "synthetic-font-self-consistency-only")
+        self.assertFalse(result["empirical_accuracy_validated"])
+        self.assertEqual(result["independent_laser_capture_count"], 0)
+        for row in result["variants"]:
+            with self.subTest(variant=row["variant"]):
+                available, _ = CodeOfRealityTemplateAdapter(row["variant"]).availability()
+                if available:
+                    self.assertEqual(row["status"], "evaluated")
+                    self.assertGreater(row["sample_count"], 0)
+                    self.assertGreater(row["negative_control_count"], 0)
+                else:
+                    self.assertEqual(row["status"], "unavailable")
+                    self.assertTrue(row["reason"])
+                    self.assertEqual(row["sample_count"], 0)
+                    self.assertEqual(row["negative_control_count"], 0)
+                self.assertEqual(row["sample_count"], sum(
+                    row[key] for key in ("correct_matches", "incorrect_matches", "abstentions", "failed_attempts")
+                ))
+                self.assertEqual(row["negative_control_count"], sum(row[key] for key in (
+                    "negative_control_rejections", "negative_control_false_accepts", "negative_control_failed_attempts",
+                )))
+        for key, total in result["totals"].items():
+            self.assertEqual(total, sum(row[key] for row in result["variants"]), key)
+        evaluated = sum(row["status"] == "evaluated" for row in result["variants"])
+        self.assertEqual(result["evaluated_variants"], evaluated)
+        self.assertEqual(code, 0 if evaluated == len(selected) else 2)
 
 
 if __name__ == "__main__":
