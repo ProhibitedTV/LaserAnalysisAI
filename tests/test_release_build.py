@@ -389,8 +389,19 @@ class PackagedTemplateExecutionTests(unittest.TestCase):
                     record["attempts"][-1] = record["attempts"][0].copy()
                 else:
                     record["attempts"][0]["engine_id"] = "tesseract"
-                with self.assertRaisesRegex(RuntimeError, "exactly seven"):
+                with self.assertRaisesRegex(RuntimeError, "exactly the requested templates in order"):
                     release._assert_packaged_template_attempts(record, blank=False)
+
+    def test_subset_requires_requested_order_and_no_extra_fonts(self):
+        record = self.valid_record()
+        attempts = {item["engine_id"].split(":", 1)[1]: item for item in record["attempts"]}
+        subset = ("oracle", "classic")
+        selected = [attempts[variant] for variant in subset]
+        release._assert_packaged_template_attempts({"attempts": selected}, blank=True, variants=subset)
+        for wrong in (selected[::-1], selected + [attempts["symbols-outline"]], selected[:1]):
+            with self.subTest(wrong=wrong):
+                with self.assertRaisesRegex(RuntimeError, "in order"):
+                    release._assert_packaged_template_attempts({"attempts": wrong}, blank=True, variants=subset)
 
     def test_execution_errors_and_misleading_metadata_are_rejected(self):
         for field, value in (

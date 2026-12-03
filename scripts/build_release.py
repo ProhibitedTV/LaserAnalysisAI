@@ -312,17 +312,19 @@ def _assert_packaged_codeofreality_diagnostics(record: dict[str, object]) -> Non
         )
 
 
-def _assert_packaged_template_attempts(record: dict[str, object], *, blank: bool) -> None:
+def _assert_packaged_template_attempts(
+    record: dict[str, object], *, blank: bool, variants: tuple[str, ...] = tuple(BRAND_FONT_VARIANTS)
+) -> None:
     """Verify actual template execution, not empirical recognition accuracy."""
     attempts = record.get("attempts")
-    expected = {f"codeofreality-template:{variant}" for variant in BRAND_FONT_VARIANTS}
+    expected = [f"codeofreality-template:{variant}" for variant in variants]
     if (
         not isinstance(attempts, list)
-        or len(attempts) != len(expected)
         or any(not isinstance(item, dict) for item in attempts)
-        or {item.get("engine_id") for item in attempts} != expected
+        or [item.get("engine_id") for item in attempts] != expected
     ):
-        raise RuntimeError("Packaged font OCR did not return exactly seven template attempts")
+        raise RuntimeError("Packaged font OCR did not return exactly the requested templates in order: "
+                           + ", ".join(variants))
     for item in attempts:
         settings = item.get("settings")
         if (
@@ -352,14 +354,32 @@ def _smoke_template_execution(cli_product: Path, cwd: Path) -> None:
     draw = ImageDraw.Draw(shape)
     draw.line([(36, 92), (64, 30), (92, 92)], fill=255, width=6)
     draw.line([(48, 66), (80, 66)], fill=255, width=6)
-    for name, image in (("blank", blank), ("shape", shape)):
+    env = os.environ.copy()
+    env.pop("LASERLAB_BRAND_FONT_PATH", None)  # Qualify the packaged font, not a host override.
+    fixtures = (("blank", blank), ("shape", shape))
+    for name, image in fixtures:
         path = cwd / f"template-smoke-{name}.png"
         image.save(path)
         result = subprocess.run(
             [str(cli_product), "font-ocr", "--image", str(path), "--variant", "all"],
-            cwd=cwd, check=True, timeout=120, capture_output=True, text=True,
+            cwd=cwd, env=env, check=True, timeout=120, capture_output=True, text=True,
         )
         _assert_packaged_template_attempts(json.loads(result.stdout), blank=name == "blank")
+
+    path = cwd / "template-smoke-blank.png"
+    subset = ("oracle", "classic")
+    command = [str(cli_product), "font-ocr", "--image", str(path), "--variant"]
+    result = subprocess.run(
+        [*command, ",".join(subset)], cwd=cwd, env=env, check=True,
+        timeout=120, capture_output=True, text=True,
+    )
+    _assert_packaged_template_attempts(json.loads(result.stdout), blank=True, variants=subset)
+    invalid = subprocess.run(
+        [*command, "all,oracle"], cwd=cwd, env=env, check=False,
+        timeout=120, capture_output=True, text=True,
+    )
+    if invalid.returncode != 2 or invalid.stdout.strip() or "Unknown CodeOfReality font selection" not in invalid.stderr:
+        raise RuntimeError("Packaged font OCR did not reject a subset that mixes 'all' with a font")
 
 
 def _smoke(gui_product: Path, cli_product: Path, *, fonts_included: bool = False) -> None:
