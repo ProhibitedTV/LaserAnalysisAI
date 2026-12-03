@@ -279,6 +279,10 @@ class CodeOfRealityTemplateAdapter(BaseOCRAdapter):
     def engine_version(self) -> str:
         return TEMPLATE_VERSION
 
+    @property
+    def expected_font_sha256(self) -> str:
+        return KNOWN_FONT_SHA256[BRAND_FONT_VARIANTS[self.variant][1]]
+
     def availability(self) -> tuple[bool, str | None]:
         path = brand_font_path(self.variant)
         if not path.is_file():
@@ -287,8 +291,7 @@ class CodeOfRealityTemplateAdapter(BaseOCRAdapter):
             size = path.stat().st_size
             if size < 1024 or size > 2 * 1024 * 1024:
                 return False, "CodeOfReality reference font is outside allowed size limits"
-            filename = BRAND_FONT_VARIANTS[self.variant][1]
-            if _font_sha256(path) != KNOWN_FONT_SHA256[filename]:
+            if _font_sha256(path) != self.expected_font_sha256:
                 return False, "CodeOfReality reference font does not match the reviewed font fingerprint"
         except OSError:
             return False, "CodeOfReality font cannot be read"

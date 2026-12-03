@@ -14,9 +14,10 @@ from PyQt5.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, 
 
 from gui.lab_dashboard import LabDashboardWindow
 from laserlab import app_api
+from laserlab import pipeline
 from laserlab.artifacts import load_json
-from laserlab.branding import install_font_archive
-from laserlab.font_ocr import FONT_OCR_ENV
+from laserlab.branding import BRAND_FONT_VARIANTS, KNOWN_FONT_SHA256, install_font_archive
+from laserlab.font_ocr import FONT_OCR_ENV, TEMPLATE_VERSION
 
 
 def test_desktop_font_selection_reaches_the_sealed_analysis(tmp_path, monkeypatch):
@@ -24,7 +25,7 @@ def test_desktop_font_selection_reaches_the_sealed_analysis(tmp_path, monkeypatc
     root = Path(__file__).resolve().parents[1]
     state_dir = tmp_path / "state"
     monkeypatch.setattr("laserlab.branding.get_state_dir", lambda: state_dir)
-    monkeypatch.delenv(FONT_OCR_ENV, raising=False)
+    monkeypatch.setenv(FONT_OCR_ENV, "")
     monkeypatch.delenv("LASERLAB_BRAND_FONT_PATH", raising=False)
     install_font_archive(
         root / "assets/codeofreality/CodeOfReality-authorized-fonts.tar.xz",
@@ -88,9 +89,63 @@ def test_desktop_font_selection_reaches_the_sealed_analysis(tmp_path, monkeypatc
             assert all(x["available"] and x["failure_reason"] is None and x["text"] is None for x in attempts)
             assert all(x["settings"]["language"] is None for x in attempts)
         assert {name for name, _, usable in saved["analysis_configuration"]["ocr_engines"] if usable} == expected
+        selected = saved["font_ocr_provenance"]["selected_references"]
+        assert [ref["variant"] for ref in selected] == ["oracle", "symbols-outline"]
+        for ref in selected:
+            assert ref["engine_version"] == TEMPLATE_VERSION
+            assert ref["expected_font_sha256"] == KNOWN_FONT_SHA256[BRAND_FONT_VARIANTS[ref["variant"]][1]]
+            observed = sum(a["engine_id"] == ref["engine_id"]
+                           for record in saved["results"] for a in record["ocr_attempts"])
+            assert ref["attempt_count"] == ref["available_attempt_count"] == observed > 0
     finally:
         if window.worker is not None:
             window.worker.wait(10000)
             app.processEvents()
         window.close()
         app.processEvents()
+
+
+def test_run_freezes_selection_even_when_reference_is_unavailable(tmp_path, monkeypatch):
+    monkeypatch.setenv(FONT_OCR_ENV, "oracle")
+    monkeypatch.delenv("LASERLAB_BRAND_FONT_PATH", raising=False)
+    monkeypatch.setattr("laserlab.branding.get_state_dir", lambda: tmp_path / "missing-fonts")
+    experiment = tmp_path / "experiment"
+    app_api.create_experiment(experiment)
+    capture = tmp_path / "laser"
+    capture.mkdir()
+    assert cv2.imwrite(str(capture / "blank.png"), np.zeros((96, 96), np.uint8))
+    app_api.add_capture(experiment, capture, "image-set", "laser", max_frames=1)
+
+    assess = pipeline.assess_experiment
+
+    def change_selection_during_setup(*args):
+        monkeypatch.setenv(FONT_OCR_ENV, "classic")
+        return assess(*args)
+
+    monkeypatch.setattr(pipeline, "assess_experiment", change_selection_during_setup)
+    with patch("laserlab.detectors._TESSERACT_ADAPTER.availability", return_value=(False, "not installed")):
+        saved = app_api.run_analysis(experiment, control_generation="none")
+
+    ref, = saved["font_ocr_provenance"]["selected_references"]
+    assert ref["variant"] == "oracle"
+    attempts = [a for record in saved["results"] for a in record["ocr_attempts"]
+                if a["engine_id"].startswith("codeofreality-template:")]
+    assert ref["attempt_count"] == len(attempts) > 0
+    assert ref["available_attempt_count"] == 0
+    for attempt in attempts:
+        assert attempt["engine_id"] == ref["engine_id"]
+        assert "not installed" in attempt["failure_reason"]
+
+
+def test_selected_font_is_recorded_without_non_calibration_attempts(tmp_path, monkeypatch):
+    monkeypatch.setenv(FONT_OCR_ENV, "symbols-outline,oracle")
+    monkeypatch.delenv("LASERLAB_BRAND_FONT_PATH", raising=False)
+    monkeypatch.setattr("laserlab.branding.get_state_dir", lambda: tmp_path / "missing-fonts")
+    app_api.create_experiment(tmp_path)
+    with patch("laserlab.detectors._TESSERACT_ADAPTER.availability", return_value=(False, "not installed")):
+        saved = app_api.run_analysis(tmp_path, control_generation="none")
+    assert saved["results"] == []
+    assert saved["font_ocr_provenance"]["attempt_scope"] == "non_calibration_results"
+    selected = saved["font_ocr_provenance"]["selected_references"]
+    assert [ref["variant"] for ref in selected] == ["symbols-outline", "oracle"]
+    assert all(ref["attempt_count"] == ref["available_attempt_count"] == 0 for ref in selected)

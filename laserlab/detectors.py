@@ -9,7 +9,7 @@ from typing import Any
 
 from .artifacts import ensure_dir, relative_to
 from .ocr_adapters import OCRRequest, TesseractAdapter, run_ocr_ensemble
-from .font_ocr import configured_font_ocr_adapters
+from .font_ocr import CodeOfRealityTemplateAdapter, configured_font_ocr_adapters
 from .roi_detection import crop_rois, detect_code_rois, draw_roi_overlay
 from .scientific import cross_pattern_metrics, fft_spectrum_metrics, glcm_texture_metrics, speckle_contrast_metrics
 
@@ -21,6 +21,7 @@ class DetectorContext:
     blind_id: str
     variant_name: str
     original_image: Any
+    font_ocr_adapters: tuple[CodeOfRealityTemplateAdapter, ...] | None = None
 
 
 _TESSERACT_ADAPTER = TesseractAdapter()
@@ -223,7 +224,8 @@ def run_roi_ocr(
     # Keep exploratory font-template votes separate from the primary OCR
     # agreement calculation: variants share underlying designs and are NOT
     # independent engines that can outvote a standard OCR result.
-    font_adapters = configured_font_ocr_adapters()
+    font_adapters = (configured_font_ocr_adapters()
+                     if context.font_ocr_adapters is None else context.font_ocr_adapters)
     primary_attempts: list[dict[str, Any]] = []
     for roi in ordered:
         x, y, width, height = _bbox_values(roi["processed_bbox"])
