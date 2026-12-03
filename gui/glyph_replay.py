@@ -20,7 +20,9 @@ class GlyphReplayDialog(QDialog):
         self.setWindowTitle("Glyph Replay • local shape comparison")
         self.resize(940, 610)
         outer = QVBoxLayout(self)
-        note = QLabel(report["limitations"])
+        selection = ("Saved discovery selection verified." if report["verified_selection_receipt"]
+                     else "Discovery selection was not saved before replay.")
+        note = QLabel(selection + " " + report["limitations"])
         note.setWordWrap(True)
         outer.addWidget(note)
         self.table = QTableWidget(0, 5)

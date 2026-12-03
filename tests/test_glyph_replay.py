@@ -3,7 +3,7 @@ import io
 import json
 import os
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -74,6 +74,45 @@ class GlyphReplayTests(unittest.TestCase):
         self.assertEqual(control["frames"], 1)
         self.assertNotIn(str(self.root), output.getvalue())
         self.assertNotIn("ocr_attempts", output.getvalue())
+
+    def test_saved_selection_is_verified_before_reading_holdout(self):
+        selection = self.root / "glyph-selection.json"
+        setup = ["glyph-replay-selection", "--discovery", str(self.discovery), "--output", str(selection),
+                 "--blind-id", self.ref["blind_id"], "--variant", self.ref["variant"], "--roi-id", self.ref["roi_id"]]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(setup), 0)
+        original = selection.read_bytes()
+        receipt = json.loads(original)
+        self.assertNotIn(str(self.root), original.decode())
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(main(setup), 2)
+        self.assertEqual(selection.read_bytes(), original)
+        command = ["glyph-replay", "--discovery", str(self.discovery), "--holdout", str(self.holdout),
+                   "--selection", str(selection)]
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(main(command), 0)
+        self.assertIs(json.loads(output.getvalue())["verified_selection_receipt"], True)
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(main(command + ["--blind-id", self.ref["blind_id"]]), 2)
+
+        report = app_api.load_latest_report(self.discovery)
+        saved = load_json(Path(report["local_paths"]["results_json"]))
+        row = next(row for row in saved["results"] if row["blind_id"] == self.ref["blind_id"]
+                   and row["preprocessing_variant"] == self.ref["variant"])
+        roi = next(roi for roi in row["candidate_rois"] if roi["id"] == self.ref["roi_id"])
+        crop = self.discovery / roi["processed_crop_path"]
+        saved_bytes = crop.read_bytes()
+        try:
+            with Image.open(crop) as source:
+                altered = source.convert("L")
+            altered.putpixel((0, 0), (altered.getpixel((0, 0)) + 10) % 256)
+            altered.save(crop)
+            with self.assertRaisesRegex(ValueError, "no longer matches"):
+                glyph_replay(self.discovery, self.root / "holdout-that-must-not-be-opened",
+                             **self.ref, selection_receipt=receipt)
+        finally:
+            crop.write_bytes(saved_bytes)
 
     def test_abstention_reuse_and_sealed_inputs_fail_or_count_explicitly(self):
         with self.assertRaisesRegex(ValueError, "different experiment"):
@@ -152,6 +191,26 @@ class GlyphReplayTests(unittest.TestCase):
         ):
             window.glyph_replay_button.click()
         self.assertTrue(shown)
+
+        path = self.root / "desktop-glyph-selection.json"
+        with (
+            patch.object(QInputDialog, "getItem", return_value=(label, True)),
+            patch.object(QFileDialog, "getSaveFileName", return_value=(str(path), "JSON")),
+            patch.object(window, "_run_worker", side_effect=lambda _, task, complete: complete(task())),
+        ):
+            window.glyph_selection_button.click()
+        self.assertTrue(path.exists())
+
+        with (
+            patch.object(QInputDialog, "getItem", return_value=("Use a saved Glyph Replay selection…", True)),
+            patch.object(QFileDialog, "getOpenFileName", return_value=(str(path), "JSON")),
+            patch.object(QFileDialog, "getExistingDirectory", return_value=str(self.holdout)),
+            patch.object(window, "_run_worker", side_effect=exercise_worker),
+            patch.object(GlyphReplayDialog, "exec_", new=inspect_dialog),
+        ):
+            window.glyph_replay_button.click()
+        self.assertGreater(len(shown), 2)
         window.latest_report["review_state"]["unblinded"] = False
         window._populate_report(window.latest_report)
         self.assertFalse(window.glyph_replay_button.isEnabled())
+        self.assertFalse(window.glyph_selection_button.isEnabled())

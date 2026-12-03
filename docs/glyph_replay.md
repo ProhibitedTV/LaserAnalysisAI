@@ -17,6 +17,16 @@ python -m laserlab.cli glyph-replay --discovery experiments/discovery --holdout 
 
 Use the discovery crop's actual IDs. The JSON contains descriptive counts and the closest saved crops for each class, with no recording paths or OCR text. It is a local diagnostic, not a submission format.
 
+To freeze the discovery selection **before** inspecting a holdout, use **Compare > Save Glyph Replay selection**. Then in Glyph Replay choose **Use a saved Glyph Replay selection…** before picking the holdout folder. The equivalent CLI flow:
+
+```sh
+python -m laserlab.cli glyph-replay-selection --discovery experiments/discovery --blind-id B000001 --variant grayscale --roi-id roi-000-full-frame --output discovery-selection.json
+python -m laserlab.cli glyph-replay --discovery experiments/discovery --holdout experiments/holdout --selection discovery-selection.json
+```
+
+The receipt pins the run, selected candidate, preprocessing fingerprint, matcher, and processed crop pixel hash. Replay refuses a mismatch before opening the holdout. Receipts are local, contain no images, and may link matching saved material through their fingerprints. This is a repeatability aid, not proof of preregistration, when someone looked at a holdout, or independent acquisition.
+
+
 ## What the comparison does and does not establish
 
 - A foreground mask isolates high-contrast strokes. The matcher normalizes scale and position within the crop, then reports foreground intersection over union, from 0 to 1. It does not normalize rotation or perspective. A blank, noisy, unsuitable, missing, or unreadable crop is unavailable rather than a distance of zero.

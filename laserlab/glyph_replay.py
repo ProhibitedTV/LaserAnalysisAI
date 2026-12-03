@@ -1,7 +1,9 @@
 """Local, label-free shape replay across two explicitly unblinded saved runs."""
 from __future__ import annotations
 
+import hashlib
 import io
+import json
 import re
 from pathlib import Path
 from typing import Any
@@ -12,6 +14,7 @@ from .font_ocr import _normalise_glyph, _source_mask
 from .manifest import latest_run_dir
 
 METHOD = "glyph-replay-mask-iou-v1"
+SELECTION_SCHEMA = "laserlab-glyph-replay-selection-v1"
 GROUPS = ("empirical_laser", "declared_matched_control", "generated_null")
 MAX_CROPS = 5000
 GALLERY_LIMIT = 6
@@ -111,9 +114,64 @@ def discovery_choices(experiment: Path, run_id: str, limit: int = 300) -> list[t
     return choices
 
 
+def _select_shape(experiment: Path, folder: Path, saved: dict[str, Any],
+                  blind_id: str, variant: str, roi_id: str):
+    selected = [(row, roi) for row in saved["results"]
+                if row.get("blind_id") == blind_id and row.get("preprocessing_variant") == variant
+                and sample_class(row) == "empirical_laser"
+                for roi in row.get("candidate_rois", []) if roi.get("id") == roi_id]
+    if len(selected) != 1:
+        raise ValueError("Choose one saved discovery laser crop using its blind ID, variant and ROI ID.")
+    source, roi = selected[0]
+    profile = source.get("preprocessing_hash")
+    if not _hash(profile):
+        raise ValueError("The discovery crop lacks a saved preprocessing fingerprint.")
+    crop = _crop(experiment, folder, roi.get("processed_crop_path"))
+    mask = _mask(crop)
+    if mask is None:
+        raise ValueError("This discovery crop has no usable isolated shape. Try a different saved candidate.")
+    digest = hashlib.sha256(f"{crop.width}x{crop.height}:L:".encode() + crop.tobytes()).hexdigest()
+    receipt = {"schema_version": SELECTION_SCHEMA, "method": METHOD, "discovery_run_id": saved["run_id"],
+               "blind_id": blind_id, "preprocessing_variant": variant, "roi_id": roi_id,
+               "preprocessing_fingerprint": profile, "processed_crop_pixel_sha256": digest}
+    return roi, crop, mask, receipt
+
+
+def save_discovery_selection(experiment: Path, output: Path, *, blind_id: str, variant: str, roi_id: str,
+                             discovery_run_id: str | None = None) -> None:
+    """Save an explicit local selection without ever reading a holdout."""
+    experiment = Path(experiment).resolve()
+    folder, saved = _load_run(experiment)
+    if discovery_run_id is not None and saved["run_id"] != discovery_run_id:
+        raise ValueError("The discovery run changed. Reopen Review and select its candidate again.")
+    _, _, _, receipt = _select_shape(experiment, folder, saved, blind_id, variant, roi_id)
+    with Path(output).open("x", encoding="utf-8") as handle:
+        json.dump(receipt, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+
+
+def read_discovery_selection(path: Path) -> dict[str, Any]:
+    if path.stat().st_size > 16384:
+        raise ValueError("Glyph Replay selection receipt is too large.")
+    receipt = load_json(path)
+    selection_ids(receipt)
+    return receipt
+
+
+def selection_ids(receipt: Any) -> tuple[str, str, str]:
+    """Check format before extracting the three saved selection IDs."""
+    if not isinstance(receipt, dict) or receipt.get("schema_version") != SELECTION_SCHEMA:
+        raise ValueError("Expected a Glyph Replay selection receipt.")
+    keys = ("blind_id", "preprocessing_variant", "roi_id")
+    if any(not isinstance(receipt.get(key), str) or not receipt[key] for key in keys):
+        raise ValueError("The Glyph Replay selection receipt has invalid candidate IDs.")
+    return tuple(receipt[key] for key in keys)
+
+
 def glyph_replay(
     discovery: Path, holdout: Path, *, blind_id: str, variant: str, roi_id: str,
     discovery_run_id: str | None = None, with_previews: bool = False,
+    selection_receipt: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Scan same-variant saved candidate crops; return a path-free summary and local thumbnails."""
     import numpy as np
@@ -122,9 +180,13 @@ def glyph_replay(
     if discovery == holdout:
         raise ValueError("Choose a different experiment as the holdout, not a rerun in the same folder.")
     first_dir, first = _load_run(discovery)
-    second_dir, second = _load_run(holdout)
     if discovery_run_id is not None and first["run_id"] != discovery_run_id:
         raise ValueError("The discovery run changed. Reopen Review and select its candidate again.")
+    source_roi, target, reference, expected_receipt = _select_shape(discovery, first_dir, first, blind_id, variant, roi_id)
+    if selection_receipt is not None and selection_receipt != expected_receipt:
+        raise ValueError("The saved selection no longer matches the discovery run, crop, or matcher.")
+    profile = expected_receipt["preprocessing_fingerprint"]
+    second_dir, second = _load_run(holdout)
     if first["run_id"] == second["run_id"]:
         raise ValueError("Choose a separate saved holdout run, not a copy of the discovery run.")
     first_rows, second_rows = first["results"], second["results"]
@@ -140,20 +202,6 @@ def glyph_replay(
     control_captures, control_frames = _sources(control_rows)
     if laser_captures & control_captures or laser_frames & control_frames:
         raise ValueError("The holdout laser and matched control reuse a recording or an exact frame.")
-    selected = [(row, roi) for row in first_rows
-                if row.get("blind_id") == blind_id and row.get("preprocessing_variant") == variant
-                and sample_class(row) == "empirical_laser"
-                for roi in row.get("candidate_rois", []) if roi.get("id") == roi_id]
-    if len(selected) != 1:
-        raise ValueError("Choose one saved discovery laser crop using its blind ID, variant and ROI ID.")
-    source, source_roi = selected[0]
-    profile = source.get("preprocessing_hash")
-    if not _hash(profile):
-        raise ValueError("The discovery crop lacks a saved preprocessing fingerprint.")
-    target = _crop(discovery, first_dir, source_roi.get("processed_crop_path"))
-    reference = _mask(target)
-    if reference is None:
-        raise ValueError("This discovery crop has no usable isolated shape. Try a different saved candidate.")
     groups = {kind: {"frames": 0, "candidate_crops": 0, "measured_crops": 0,
                      "unavailable_crops": 0, "frames_without_candidates": 0, "closest": []}
               for kind in GROUPS}
@@ -210,6 +258,7 @@ def glyph_replay(
         counts["closest"] = [entry for _, entry, _, _ in ranked]
     return {
         "method": METHOD, "status": "exploratory", "preprocessing_variant": variant,
+        "verified_selection_receipt": selection_receipt is not None,
         "discovery": {"blind_id": blind_id, "roi_id": roi_id},
         "groups": groups, "limitations": LIMIT,
     }, previews
