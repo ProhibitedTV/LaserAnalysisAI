@@ -14,6 +14,7 @@ from .theme import badge_class, evidence_tone, report_stylesheet
 from .stats import current_statistics
 from .capture_inference import sample_class, source_class_label
 from .metric_validity import assess_metric_result
+from .font_control_summary import OUTCOMES, SOURCE_CLASSES, summarize_font_controls
 
 
 PAIR_QUALITY_REPORT_VERSION = 1
@@ -55,6 +56,8 @@ def build_report(experiment_dir: Path, run_dir: Path, run_record: dict[str, Any]
         "protocol": run_record.get("protocol", "anomaly"),
         "analysis_plan": run_record.get("analysis_plan", {}),
         "analysis_configuration": run_record.get("analysis_configuration", {}),
+        "font_ocr_provenance": run_record.get("font_ocr_provenance"),
+        "font_control_summary": summarize_font_controls(run_record),
         "replication_context": "Frame persistence and repeats within a capture are descriptive. Across-capture and independent-session replication require provenance and compatible predeclared designs; this single-run report does not establish them.",
         "blind_seed": run_record["blind_seed"],
         "review_state": run_record.get("review_state", {"unblinded": True, "unblinded_at": None}),
@@ -296,6 +299,7 @@ def render_html_report(report: dict[str, Any]) -> str:
   {psychophysics_html}
   {falsification_html}
   {community_html}
+  {font_control_html(report.get("font_control_summary", {})) if unblinded else ""}
   <h2>Top Candidates</h2>
   <table>
     <thead>
@@ -309,6 +313,25 @@ def render_html_report(report: dict[str, Any]) -> str:
 </html>
 """
     return html_text
+
+
+def font_control_html(summary: dict[str, Any] | None) -> str:
+    """Render the descriptive source-class table shared by HTML and desktop Review."""
+    if not isinstance(summary, dict) or summary.get("status") not in {"descriptive", "no_eligible_observations"}:
+        return ""
+    heading = "<h2>Experimental font comparisons by source class</h2>"
+    note = "<p>" + html.escape(summary["interpretation"]) + "</p>"
+    if summary["status"] == "no_eligible_observations":
+        return heading + note + "<p>No eligible laser, matched-control, or generated-null observations.</p>"
+    cols = ("observations", "observations_without_attempt", *OUTCOMES)
+    headers = ("Reference", "Source class", "Frame / variant rows", "Rows without an attempt", *OUTCOMES.values())
+    rows = []
+    for record in summary["rows"]:
+        values = (record["variant"], SOURCE_CLASSES[record["source_class"]], *(record[key] for key in cols))
+        rows.append("<tr>" + "".join(f"<td>{html.escape(str(value))}</td>" for value in values) + "</tr>")
+    return (heading + note + "<table><thead><tr>"
+            + "".join(f"<th>{html.escape(title)}</th>" for title in headers)
+            + "</tr></thead><tbody>" + "".join(rows) + "</tbody></table>")
 
 
 def pair_quality_html(assessment: dict[str, Any] | None) -> str:

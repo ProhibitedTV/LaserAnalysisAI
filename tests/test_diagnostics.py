@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("python_version", record["runtime"])
         self.assertIn("frozen", record["runtime"])
         self.assertEqual(record["runtime"]["entrypoint"], "source")
+        self.assertIsNone(record["runtime"]["build_identity"])
         self.assertIn("opencv", record["dependencies"])
         self.assertTrue(record["ocr"]["optional"])
         self.assertIn("codeofreality", record["ocr"])
@@ -80,6 +82,38 @@ class DiagnosticsTests(unittest.TestCase):
                 "failure": "executable not found",
             },
         )
+
+    def test_packaged_support_uses_only_allowlisted_identity_from_frozen_resources(self) -> None:
+        expected = {
+            "version": diagnostics.__version__, "source_revision": "a" * 40,
+            "target": "linux-x86_64", "build_channel": "candidate",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            override, bundled = root / "override", root / "bundled"
+            override.mkdir()
+            bundled.mkdir()
+            filename = diagnostics.BUILD_IDENTITY_RESOURCE
+            (override / filename).write_text(json.dumps({**expected, "source_revision": "b" * 40}))
+            with (
+                patch.object(sys, "frozen", True, create=True),
+                patch.object(sys, "_MEIPASS", str(bundled), create=True),
+                patch.dict(os.environ, {"LASERLAB_RESOURCE_ROOT": str(override)}),
+                patch.object(diagnostics, "get_log_path", return_value=root / "absent.log"),
+            ):
+                self.assertIsNone(diagnostics.embedded_build_identity())
+                artifact = bundled / filename
+                artifact.write_text(json.dumps({**expected, "private_notes": "must not export"}))
+                destination = diagnostics.export_support_bundle(root / "support.zip")
+                with zipfile.ZipFile(destination) as archive:
+                    self.assertEqual(archive.namelist(), ["diagnostics.json"])
+                    data = json.loads(archive.read("diagnostics.json"))
+                self.assertEqual(data["runtime"]["build_identity"], expected)
+                self.assertNotIn("must not export", json.dumps(data))
+                for bad in ("{" * 4097, json.dumps({**expected, "version": "0.0.0"}),
+                            json.dumps({**expected, "source_revision": str(root)})):
+                    artifact.write_text(bad)
+                    self.assertIsNone(diagnostics.embedded_build_identity())
 
     def test_codeofreality_diagnostics_separate_selection_from_font_readiness(self) -> None:
         font_check = {

@@ -92,6 +92,13 @@ class ReleaseBuildTests(unittest.TestCase):
             embedded = Path(command[command.index("--add-data") + 1].rsplit(os.pathsep, 1)[0])
             self.assertNotEqual(embedded, self.root / "sample_media")
             self.assertEqual({path.name for path in embedded.iterdir()}, set(release.BUNDLED_METADATA) | {"public.mp4"})
+            identity_entry = next(entry for entry in command if release.BUILD_IDENTITY_RESOURCE in entry)
+            identity_file, destination = identity_entry.rsplit(os.pathsep, 1)
+            self.assertEqual(destination, ".")
+            self.assertEqual(json.loads(Path(identity_file).read_text()), {
+                key: info[key] for key in ("version", "source_revision", "target", "build_channel")
+            })
+        self.assertEqual(self.smoke.call_args.kwargs["build_identity"]["source_revision"], self.revision)
 
     def test_explicitly_authorized_fonts_are_embedded_in_both_products_and_archive(self):
         from laserlab.branding import BRAND_FONT_VARIANTS
@@ -119,7 +126,7 @@ class ReleaseBuildTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256((bundle / "fonts" / name).read_bytes()).hexdigest(), digest)
         for command in self.commands:
             entries = [command[index + 1] for index, arg in enumerate(command) if arg == "--add-data"]
-            self.assertEqual(len(entries), 2)
+            self.assertEqual(len(entries), 3)
             staged_fonts, target = entries[1].rsplit(os.pathsep, 1)
             self.assertEqual(target, "fonts")
             self.assertEqual(
@@ -360,10 +367,114 @@ class PackagedCodeOfRealityDiagnosticsTests(unittest.TestCase):
 
 
 class PackagedTemplateExecutionTests(unittest.TestCase):
+    @staticmethod
+    def references(variants):
+        from laserlab.font_ocr import reference_font_identity
+
+        return [reference_font_identity(variant) for variant in variants]
+
+    def test_all_cli_qualifiers_reject_wrong_or_unexpected_reference_metadata(self):
+        variants = release.CLI_SMOKE_VARIANTS
+        refs = self.references(variants)
+        entrypoints = {
+            "font-ocr": lambda record: release._assert_packaged_template_attempts(
+                record, blank=True, variants=variants,
+            ),
+            "font-calibrate": release._assert_packaged_font_calibration,
+            "symbol-compare": release._assert_packaged_symbol_controls,
+        }
+        bad_records = (
+            {},
+            {"selected_references": refs[::-1]},
+            {"selected_references": refs + self.references(("symbols-outline",))},
+            {"selected_references": [{**refs[0], "expected_font_sha256": "0" * 64}, refs[1]]},
+            {"selected_references": [{**refs[0], "engine_version": "old"}, refs[1]]},
+            {"selected_references": [{**refs[0], "path": "unexpected"}, refs[1]]},
+        )
+        for command, qualify in entrypoints.items():
+            for case, record in enumerate(bad_records):
+                with self.subTest(command=command, case=case):
+                    with self.assertRaisesRegex(RuntimeError, f"{command}.*selected reference identities"):
+                        qualify(record)
+
+    def test_desktop_qualification_rejects_unsealed_or_misidentified_saved_selection(self):
+        variants = ("oracle", "symbols-outline")
+        record = {
+            "selected_variants": list(variants), "selected_references": self.references(variants),
+            "sealed": True, "blank_abstained": True,
+        }
+        release._assert_packaged_desktop_font_subset(record)
+        with self.assertRaisesRegex(RuntimeError, "sealed font-subset"):
+            release._assert_packaged_desktop_font_subset({**record, "sealed": False})
+        with self.assertRaisesRegex(RuntimeError, "GUI.*reference identities"):
+            release._assert_packaged_desktop_font_subset({**record, "selected_references": record["selected_references"][::-1]})
+
+    def test_native_symbol_comparison_keeps_unavailable_controls_separate_from_ties(self):
+        rows = []
+        for variant in ("oracle", "classic"):
+            attempt = {"engine_id": "codeofreality-template:" + variant, "available": True, "failure_reason": None}
+            rows.append({"variant": variant, "laser": attempt, "reported_symbol": attempt})
+        controls = [
+            {"comparison": {"status": "unavailable"}, "difference_in_normalized_pixel_distance": None},
+            {"comparison": {"status": "measured"}, "difference_in_normalized_pixel_distance": 0},
+        ]
+        record = {
+            "font_attempts": rows, "control_comparisons": controls, "tesseract": None,
+            "selected_references": self.references(release.CLI_SMOKE_VARIANTS),
+            "control_summary": {
+                "measured_control_count": 1, "unavailable_control_count": 1, "laser_equal_to_control_count": 1,
+            },
+            "independent_replicates": 0, "matched_negative_controls": 0, "statistical_significance_estimated": False,
+        }
+        release._assert_packaged_symbol_controls(record)
+        bad_controls = [{**controls[0], "difference_in_normalized_pixel_distance": 0}, controls[1]]
+        with self.assertRaisesRegex(RuntimeError, "confused unavailable"):
+            release._assert_packaged_symbol_controls({**record, "control_comparisons": bad_controls})
+        with self.assertRaisesRegex(RuntimeError, "confused unavailable"):
+            release._assert_packaged_symbol_controls({**record, "independent_replicates": 1})
+        with self.assertRaisesRegex(RuntimeError, "template subset"):
+            release._assert_packaged_symbol_controls({**record, "tesseract": {}})
+        with self.assertRaisesRegex(RuntimeError, "template subset"):
+            release._assert_packaged_symbol_controls({**record, "font_attempts": rows[::-1]})
+
+    def test_native_calibration_requires_software_positive_and_limits_claims(self):
+        record = {
+            "purpose": "synthetic-font-self-consistency-only", "independent_laser_capture_count": 0,
+            "empirical_accuracy_validated": False, "evaluated_variants": 2,
+            "selected_references": self.references(release.CLI_SMOKE_VARIANTS),
+            "variants": [
+                {"variant": key, "status": "evaluated", "correct_matches": 23, "failed_attempts": 0,
+                 "negative_control_count": 3, "negative_control_failed_attempts": 0}
+                for key in ("oracle", "classic")
+            ],
+        }
+        release._assert_packaged_font_calibration(record)
+        with self.assertRaisesRegex(RuntimeError, "synthetic subset"):
+            release._assert_packaged_font_calibration({**record, "empirical_accuracy_validated": True})
+        with self.assertRaisesRegex(RuntimeError, "synthetic subset"):
+            release._assert_packaged_font_calibration({**record, "variants": record["variants"][::-1]})
+        for field, wrong in (("correct_matches", 0), ("negative_control_count", 2),
+                             ("negative_control_failed_attempts", 1)):
+            with self.subTest(field=field):
+                rows = [{**record["variants"][0], field: wrong}, record["variants"][1]]
+                with self.assertRaisesRegex(RuntimeError, "positive witness or complete synthetic controls"):
+                    release._assert_packaged_font_calibration({**record, "variants": rows})
+
+    def test_native_identity_gate_rejects_mismatched_or_missing_executable_metadata(self):
+        identity = {"version": release.__version__, "source_revision": "a" * 40,
+                    "target": "linux-x86_64", "build_channel": "candidate"}
+        for product in ("GUI", "CLI"):
+            with self.subTest(product=product):
+                release._assert_packaged_build_identity(identity, identity, product=product)
+                for wrong in (None, {**identity, "source_revision": "b" * 40},
+                              {**identity, "build_channel": "release"}):
+                    with self.assertRaisesRegex(RuntimeError, f"Packaged {product} diagnostics"):
+                        release._assert_packaged_build_identity(wrong, identity, product=product)
+
     def valid_record(self):
         from laserlab.branding import BRAND_FONT_VARIANTS
 
-        return {"attempts": [
+        return {"selected_references": self.references(BRAND_FONT_VARIANTS), "attempts": [
             {"engine_id": f"codeofreality-template:{variant}", "available": True,
              "failure_reason": None, "text": None, "confidence": None,
              "settings": {"language": None, "script": None},
@@ -389,8 +500,20 @@ class PackagedTemplateExecutionTests(unittest.TestCase):
                     record["attempts"][-1] = record["attempts"][0].copy()
                 else:
                     record["attempts"][0]["engine_id"] = "tesseract"
-                with self.assertRaisesRegex(RuntimeError, "exactly seven"):
+                with self.assertRaisesRegex(RuntimeError, "exactly the requested templates in order"):
                     release._assert_packaged_template_attempts(record, blank=False)
+
+    def test_subset_requires_requested_order_and_no_extra_fonts(self):
+        record = self.valid_record()
+        attempts = {item["engine_id"].split(":", 1)[1]: item for item in record["attempts"]}
+        subset = ("oracle", "classic")
+        selected = [attempts[variant] for variant in subset]
+        record = {"selected_references": self.references(subset), "attempts": selected}
+        release._assert_packaged_template_attempts(record, blank=True, variants=subset)
+        for wrong in (selected[::-1], selected + [attempts["symbols-outline"]], selected[:1]):
+            with self.subTest(wrong=wrong):
+                with self.assertRaisesRegex(RuntimeError, "in order"):
+                    release._assert_packaged_template_attempts({**record, "attempts": wrong}, blank=True, variants=subset)
 
     def test_execution_errors_and_misleading_metadata_are_rejected(self):
         for field, value in (

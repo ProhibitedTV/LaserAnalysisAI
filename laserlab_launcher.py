@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from laserlab.diagnostics import configure_logging
+from laserlab.diagnostics import configure_logging, embedded_build_identity
 
 try:
     configure_logging()
@@ -29,7 +29,10 @@ if __name__ == "__main__":
         # stdout. Write a small deterministic diagnostic to the *test cwd* so
         # native release qualification can report actual Qt failure causes.
         import json
-        report = {"schema_version": "1.0", "status": "failed", "variants": []}
+        report = {
+            "schema_version": "1.0", "status": "failed", "variants": [],
+            "build_identity": embedded_build_identity(),
+        }
         try:
             from PyQt5.QtWidgets import QApplication
             from PyQt5.QtGui import QFontDatabase
@@ -66,6 +69,9 @@ if __name__ == "__main__":
                 )
                 if report["status"] != "passed":
                     report["error"] = "One or more Qt font-family registrations did not match"
+                else:
+                    from gui.font_subset_smoke import smoke_desktop_font_subset
+                    report["desktop_font_subset"] = smoke_desktop_font_subset()
         except Exception as exc:
             report["error"] = type(exc).__name__
             report["status"] = "failed"

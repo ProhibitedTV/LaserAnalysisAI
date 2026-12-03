@@ -73,13 +73,12 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "font-ocr":
             import cv2
-            from .branding import BRAND_FONT_VARIANTS
-            from .font_ocr import CodeOfRealityTemplateAdapter
+            from .font_ocr import CodeOfRealityTemplateAdapter, reference_font_identity, resolve_font_variants
             from .ocr_adapters import OCRRequest, run_ocr_ensemble
             image = cv2.imread(str(args.image), cv2.IMREAD_COLOR)
             if image is None:
                 raise ValueError("Cannot read font OCR input image")
-            variants = list(BRAND_FONT_VARIANTS) if args.variant == "all" else [args.variant]
+            variants = resolve_font_variants(args.variant)
             adapters = [CodeOfRealityTemplateAdapter(variant) for variant in variants]
             results = run_ocr_ensemble(adapters, OCRRequest(
                 image=image, roi_reference={"id": "font_calibration"},
@@ -93,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             results["comparison_complete"] = not incomplete
             results["scientific_accuracy_validated"] = False
+            results["selected_references"] = [reference_font_identity(variant) for variant in variants]
             print(json.dumps(results, indent=2, allow_nan=False))
             return 2 if incomplete else 0
         if args.command == "exchange":
@@ -256,6 +256,16 @@ def main(argv: list[str] | None = None) -> int:
     return 1
 
 
+def _font_selection_arg(value: str) -> str:
+    from .font_ocr import resolve_font_variants
+
+    try:
+        resolve_font_variants(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    return value
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m laserlab.cli",
@@ -269,7 +279,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     compare_symbols.add_argument("--laser-image", required=True, help="A local cropped laser-light symbol image.")
     compare_symbols.add_argument("--reported-symbol-image", required=True, help="A separately supplied reported-symbol crop.")
-    compare_symbols.add_argument("--variant", choices=["all", *BRAND_FONT_VARIANTS], default="all")
+    font_selection = {
+        "type": _font_selection_arg, "default": "all", "metavar": "ALL_OR_FONT_IDS",
+        "help": "Use all (default) or comma-separated font IDs: " + ", ".join(BRAND_FONT_VARIANTS),
+    }
+    compare_symbols.add_argument("--variant", **font_selection)
     compare_symbols.add_argument(
         "--control-laser-image", action="append", default=[], metavar="IMAGE",
         help="Optional laser control crop. Repeat for up to 32 separate controls; matching and independence are unverified."
@@ -278,7 +292,7 @@ def build_parser() -> argparse.ArgumentParser:
     font_calibrate = subparsers.add_parser(
         "font-calibrate", help="Measure CodeOfReality self-rendered glyph matches; NOT validation on laser captures."
     )
-    font_calibrate.add_argument("--variant", choices=["all", *BRAND_FONT_VARIANTS], default="all")
+    font_calibrate.add_argument("--variant", **font_selection)
     font_verify = subparsers.add_parser("font-verify", help="Audit all seven optional CodeOfReality glyph references and checksums.")
     font_verify.add_argument("--require-all", action="store_true", help="Exit with failure unless every reviewed font is renderable.")
     font_install = subparsers.add_parser("font-install", help="Install all seven verified CodeOfReality files to local user storage.")
@@ -287,7 +301,7 @@ def build_parser() -> argparse.ArgumentParser:
     font_input.add_argument("--archive", help="The original authorized seven-font .tar.xz archive.")
     font_ocr = subparsers.add_parser("font-ocr", help="Experimental CodeOfReality reference-font OCR on one local image.")
     font_ocr.add_argument("--image", required=True, help="Local image containing isolated CodeOfReality glyphs.")
-    font_ocr.add_argument("--variant", choices=["all", *BRAND_FONT_VARIANTS], default="all")
+    font_ocr.add_argument("--variant", **font_selection)
     
     exchange = subparsers.add_parser("exchange", help="Preview and save a reviewed, media-free local results exchange.")
     exchange_actions = exchange.add_subparsers(dest="exchange_action", required=True)
@@ -420,6 +434,9 @@ def _print_diagnostics(record: dict[str, object]) -> None:
     fixtures = record.get("fixtures", {}) if isinstance(record.get("fixtures"), dict) else {}
     print(f"LaserLab {record.get('laserlab_version', 'unknown')}")
     print(f"Python {runtime.get('python_version', 'unknown')} / packaged={bool(runtime.get('frozen'))}")
+    build = runtime.get("build_identity")
+    if build:
+        print(f"build: {build['build_channel']} / {build['target']} / source {build['source_revision']}")
     for name in ("numpy", "opencv", "PyQt5", "pytesseract"):
         item = dependencies.get(name, {}) if isinstance(dependencies.get(name), dict) else {}
         version = f" {item.get('version')}" if item.get("version") else ""

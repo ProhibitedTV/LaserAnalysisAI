@@ -43,7 +43,9 @@ class FieldSupportCliTests(unittest.TestCase):
     def test_diagnostics_text_identifies_both_ocr_engines(self) -> None:
         record = {
             "laserlab_version": "test",
-            "runtime": {"python_version": "3.11", "frozen": True},
+            "runtime": {"python_version": "3.11", "frozen": True, "build_identity": {
+                "build_channel": "candidate", "target": "windows-x86_64", "source_revision": "a" * 40,
+            }},
             "dependencies": {},
             "fixtures": {"catalog_valid": True, "bundled_file_count": 0, "redistributable_count": 0},
             "ocr": {
@@ -64,6 +66,7 @@ class FieldSupportCliTests(unittest.TestCase):
         ):
             result = main(["diagnostics", "--format", "text"])
         self.assertEqual(result, 0)
+        self.assertIn("build: candidate / windows-x86_64 / source " + "a" * 40, output.getvalue())
         self.assertIn("tesseract: available (optional; default eng)", output.getvalue())
         self.assertIn("codeofreality templates: enabled (2/7 verified)", output.getvalue())
         self.assertIn("selected template variants: classic, oracle", output.getvalue())

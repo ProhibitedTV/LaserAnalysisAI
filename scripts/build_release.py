@@ -29,11 +29,13 @@ if str(ROOT) not in sys.path:
 
 from laserlab import __version__  # noqa: E402
 from laserlab.fixtures import FIXTURE_CATALOG, validate_fixture_catalog  # noqa: E402
-from laserlab.branding import BRAND_FONT_VARIANTS  # noqa: E402
+from laserlab.branding import BRAND_FONT_VARIANTS, KNOWN_FONT_SHA256  # noqa: E402
+from laserlab.diagnostics import BUILD_IDENTITY_RESOURCE  # noqa: E402
 
 BUNDLED_METADATA = ("fixture_manifest.json", "ATTRIBUTION.md", "optical_benchmark_reference.json",
                     "optical_benchmark_observations.json")
 FONT_RIGHTS_NOTICE = "CODEOFREALITY-PERMISSION.txt"
+CLI_SMOKE_VARIANTS = ("oracle", "classic")
 VENDORED_FONT_ARCHIVE = Path("assets/codeofreality/CodeOfReality-authorized-fonts.tar.xz")
 VENDORED_FONT_ARCHIVE_SHA256 = "ad07981b0bdf10d2d6c51a9a2cfe1f3ffc00bac1f7920a19fd491884d7b7a2a7"
 VENDORED_FONT_ATTESTATION = Path("docs/CODEOFREALITY_DISTRIBUTION_ATTESTATION.md")
@@ -234,6 +236,7 @@ def _pyinstaller_command(
     *,
     media_dir: Path | None = None,
     fonts_dir: Path | None = None,
+    identity_file: Path | None = None,
 ) -> list[str]:
     command = [
         sys.executable,
@@ -261,6 +264,8 @@ def _pyinstaller_command(
     ]
     if fonts_dir is not None:
         command.extend(["--add-data", f"{fonts_dir}{os.pathsep}fonts"])
+    if identity_file is not None:
+        command.extend(["--add-data", f"{identity_file}{os.pathsep}."])
     if windowed:
         command.append("--windowed")
     command.append(str(ROOT / launcher))
@@ -312,17 +317,47 @@ def _assert_packaged_codeofreality_diagnostics(record: dict[str, object]) -> Non
         )
 
 
-def _assert_packaged_template_attempts(record: dict[str, object], *, blank: bool) -> None:
+def _assert_packaged_selected_references(
+    record: dict[str, object], variants: tuple[str, ...], *, command: str,
+) -> None:
+    """Check frozen output against the reviewed pins, not its own serializer."""
+    from laserlab.font_ocr import TEMPLATE_VERSION
+
+    expected = [
+        {
+            "variant": variant,
+            "engine_id": f"codeofreality-template:{variant}",
+            "engine_version": TEMPLATE_VERSION,
+            "expected_font_sha256": KNOWN_FONT_SHA256[BRAND_FONT_VARIANTS[variant][1]],
+        }
+        for variant in variants
+    ]
+    if record.get("selected_references") != expected:
+        raise RuntimeError(f"Packaged {command} omitted or misreported the reviewed selected reference identities")
+
+
+def _assert_packaged_desktop_font_subset(record: object) -> None:
+    variants = ("oracle", "symbols-outline")
+    if (not isinstance(record, dict) or record.get("selected_variants") != list(variants)
+            or record.get("sealed") is not True or record.get("blank_abstained") is not True):
+        raise RuntimeError("Packaged GUI did not complete its sealed font-subset analysis")
+    _assert_packaged_selected_references(record, variants, command="GUI")
+
+
+def _assert_packaged_template_attempts(
+    record: dict[str, object], *, blank: bool, variants: tuple[str, ...] = tuple(BRAND_FONT_VARIANTS)
+) -> None:
     """Verify actual template execution, not empirical recognition accuracy."""
+    _assert_packaged_selected_references(record, variants, command="font-ocr")
     attempts = record.get("attempts")
-    expected = {f"codeofreality-template:{variant}" for variant in BRAND_FONT_VARIANTS}
+    expected = [f"codeofreality-template:{variant}" for variant in variants]
     if (
         not isinstance(attempts, list)
-        or len(attempts) != len(expected)
         or any(not isinstance(item, dict) for item in attempts)
-        or {item.get("engine_id") for item in attempts} != expected
+        or [item.get("engine_id") for item in attempts] != expected
     ):
-        raise RuntimeError("Packaged font OCR did not return exactly seven template attempts")
+        raise RuntimeError("Packaged font OCR did not return exactly the requested templates in order: "
+                           + ", ".join(variants))
     for item in attempts:
         settings = item.get("settings")
         if (
@@ -352,17 +387,131 @@ def _smoke_template_execution(cli_product: Path, cwd: Path) -> None:
     draw = ImageDraw.Draw(shape)
     draw.line([(36, 92), (64, 30), (92, 92)], fill=255, width=6)
     draw.line([(48, 66), (80, 66)], fill=255, width=6)
-    for name, image in (("blank", blank), ("shape", shape)):
+    env = os.environ.copy()
+    env.pop("LASERLAB_BRAND_FONT_PATH", None)  # Qualify the packaged font, not a host override.
+    fixtures = (("blank", blank), ("shape", shape))
+    for name, image in fixtures:
         path = cwd / f"template-smoke-{name}.png"
         image.save(path)
         result = subprocess.run(
             [str(cli_product), "font-ocr", "--image", str(path), "--variant", "all"],
-            cwd=cwd, check=True, timeout=120, capture_output=True, text=True,
+            cwd=cwd, env=env, check=True, timeout=120, capture_output=True, text=True,
         )
         _assert_packaged_template_attempts(json.loads(result.stdout), blank=name == "blank")
 
+    path = cwd / "template-smoke-blank.png"
+    subset = CLI_SMOKE_VARIANTS
+    command = [str(cli_product), "font-ocr", "--image", str(path), "--variant"]
+    result = subprocess.run(
+        [*command, ",".join(subset)], cwd=cwd, env=env, check=True,
+        timeout=120, capture_output=True, text=True,
+    )
+    _assert_packaged_template_attempts(json.loads(result.stdout), blank=True, variants=subset)
+    invalid = subprocess.run(
+        [*command, "all,oracle"], cwd=cwd, env=env, check=False,
+        timeout=120, capture_output=True, text=True,
+    )
+    if invalid.returncode != 2 or invalid.stdout.strip() or "Unknown CodeOfReality font selection" not in invalid.stderr:
+        raise RuntimeError("Packaged font OCR did not reject a subset that mixes 'all' with a font")
 
-def _smoke(gui_product: Path, cli_product: Path, *, fonts_included: bool = False) -> None:
+
+def _assert_packaged_font_calibration(record: dict[str, object]) -> None:
+    """Require positive software witnesses without imposing a footage accuracy gate."""
+    _assert_packaged_selected_references(record, CLI_SMOKE_VARIANTS, command="font-calibrate")
+    rows = record.get("variants")
+    if (
+        record.get("purpose") != "synthetic-font-self-consistency-only"
+        or record.get("independent_laser_capture_count") != 0
+        or record.get("empirical_accuracy_validated") is not False
+        or record.get("evaluated_variants") != len(CLI_SMOKE_VARIANTS)
+        or not isinstance(rows, list)
+        or any(not isinstance(row, dict) for row in rows)
+        or tuple(row.get("variant") for row in rows) != CLI_SMOKE_VARIANTS
+    ):
+        raise RuntimeError("Packaged font calibration did not report the requested synthetic subset")
+    for row in rows:
+        if (
+            row.get("status") != "evaluated"
+            or not isinstance(row.get("correct_matches"), int) or row["correct_matches"] <= 0
+            or row.get("failed_attempts") != 0
+            or row.get("negative_control_failed_attempts") != 0
+            or row.get("negative_control_count") != 3
+        ):
+            raise RuntimeError("Packaged font calibration lacked a positive witness or complete synthetic controls")
+
+
+def _smoke_template_calibration(cli_product: Path, cwd: Path) -> None:
+    env = os.environ.copy()
+    env.pop("LASERLAB_BRAND_FONT_PATH", None)
+    check = subprocess.run(
+        [str(cli_product), "font-calibrate", "--variant", ",".join(CLI_SMOKE_VARIANTS)],
+        cwd=cwd, env=env, check=True, timeout=120, capture_output=True, text=True,
+    )
+    _assert_packaged_font_calibration(json.loads(check.stdout))
+
+
+def _assert_packaged_symbol_controls(record: dict[str, object]) -> None:
+    """Check a synthetic tie and an unavailable blank are not pooled as two distances."""
+    _assert_packaged_selected_references(record, CLI_SMOKE_VARIANTS, command="symbol-compare")
+    rows = record.get("font_attempts")
+    if (
+        not isinstance(rows, list)
+        or any(not isinstance(row, dict) for row in rows)
+        or tuple(row.get("variant") for row in rows) != CLI_SMOKE_VARIANTS
+        or "tesseract" not in record or record["tesseract"] is not None
+    ):
+        raise RuntimeError("Packaged symbol comparison did not preserve the template subset without Tesseract")
+    for row in rows:
+        for role in ("laser", "reported_symbol"):
+            attempt = row.get(role)
+            if (not isinstance(attempt, dict) or attempt.get("available") is not True
+                    or attempt.get("engine_id") != f"codeofreality-template:{row['variant']}"
+                    or attempt.get("failure_reason") is not None):
+                raise RuntimeError("Packaged symbol comparison omitted a requested template attempt")
+    controls = record.get("control_comparisons") or []
+    summary = record.get("control_summary") or {}
+    if (
+        len(controls) != 2
+        or controls[0]["comparison"]["status"] != "unavailable"
+        or controls[0]["difference_in_normalized_pixel_distance"] is not None
+        or controls[1]["comparison"]["status"] != "measured"
+        or controls[1]["difference_in_normalized_pixel_distance"] != 0
+        or summary.get("measured_control_count") != 1
+        or summary.get("unavailable_control_count") != 1
+        or summary.get("laser_equal_to_control_count") != 1
+        or record.get("matched_negative_controls") != 0
+        or record.get("independent_replicates") != 0
+        or record.get("statistical_significance_estimated") is not False
+    ):
+        raise RuntimeError("Packaged symbol comparison confused unavailable controls, ties, or evidence claims")
+
+
+def _smoke_symbol_controls(cli_product: Path, cwd: Path) -> None:
+    # Reuse the temporary synthetic fixtures from _smoke_template_execution.
+    shape = str(cwd / "template-smoke-shape.png")
+    blank = str(cwd / "template-smoke-blank.png")
+    env = os.environ.copy()
+    env.pop("LASERLAB_BRAND_FONT_PATH", None)
+    check = subprocess.run(
+        [str(cli_product), "symbol-compare", "--laser-image", shape, "--reported-symbol-image", shape,
+         "--control-laser-image", blank, "--control-laser-image", shape,
+         "--variant", ",".join(CLI_SMOKE_VARIANTS), "--no-tesseract"],
+        cwd=cwd, env=env, check=True, timeout=120, capture_output=True, text=True,
+    )
+    _assert_packaged_symbol_controls(json.loads(check.stdout))
+
+
+def _assert_packaged_build_identity(
+    observed: object, expected: dict[str, object] | None, *, product: str,
+) -> None:
+    if expected is not None and observed != expected:
+        raise RuntimeError(f"Packaged {product} diagnostics omitted or misreported the embedded build identity")
+
+
+def _smoke(
+    gui_product: Path, cli_product: Path, *, fonts_included: bool = False,
+    build_identity: dict[str, object] | None = None,
+) -> None:
     gui_executable = gui_product
     if gui_product.suffix == ".app":
         gui_executable = gui_product / "Contents" / "MacOS" / "LaserLab"
@@ -386,9 +535,10 @@ def _smoke(gui_product: Path, cli_product: Path, *, fonts_included: bool = False
                 )
             font_report = json.loads(font_report_path.read_text(encoding="utf-8"))
             if font_result.returncode != 0 or font_report.get("status") != "passed":
-                # The diagnostic has only variant names and Qt family values;
-                # it contains no experiment media, recording paths or secrets.
+                # Only build identity and font/Qt facts; no experiment data.
                 raise RuntimeError("Packaged GUI font smoke failed: " + json.dumps(font_report, sort_keys=True))
+            _assert_packaged_build_identity(font_report.get("build_identity"), build_identity, product="GUI")
+            _assert_packaged_desktop_font_subset(font_report.get("desktop_font_subset"))
             checked = subprocess.run(
                 [str(cli_product), "font-verify", "--require-all"],
                 cwd=unrelated_cwd, check=True, timeout=120,
@@ -417,9 +567,12 @@ def _smoke(gui_product: Path, cli_product: Path, *, fonts_included: bool = False
             text=True,
         )
         record = json.loads(diagnostics.stdout)
+        _assert_packaged_build_identity(record.get("runtime", {}).get("build_identity"), build_identity, product="CLI")
         if fonts_included:
             _assert_packaged_codeofreality_diagnostics(record)
             _smoke_template_execution(cli_product, unrelated_cwd)
+            _smoke_template_calibration(cli_product, unrelated_cwd)
+            _smoke_symbol_controls(cli_product, unrelated_cwd)
         fixtures = record.get("fixtures", {})
         if not fixtures.get("catalog_valid") or fixtures.get("bundled_file_count") != fixtures.get("redistributable_count"):
             raise RuntimeError("Packaged diagnostics did not find every bundled fixture")
@@ -472,16 +625,22 @@ def build_release(output_dir: Path, target: str, *, release_tag: str | None = No
     spec_dir.mkdir(parents=True)
     media_dir = _stage_resources(build_root)
     fonts_dir = _stage_authorized_fonts(build_root)
+    build_identity = {key: context[key] for key in ("version", "source_revision", "build_channel")}
+    build_identity["target"] = target
+    identity_file = build_root / BUILD_IDENTITY_RESOURCE
+    identity_file.write_text(json.dumps(build_identity, sort_keys=True) + "\n", encoding="utf-8")
 
-    _run(_pyinstaller_command("laserlab_launcher.py", "LaserLab", dist_dir, work_dir / "gui", spec_dir, True, media_dir=media_dir, fonts_dir=fonts_dir))
-    _run(_pyinstaller_command("laserlab_cli_launcher.py", "LaserLabCLI", dist_dir, work_dir / "cli", spec_dir, False, media_dir=media_dir, fonts_dir=fonts_dir))
+    _run(_pyinstaller_command("laserlab_launcher.py", "LaserLab", dist_dir, work_dir / "gui", spec_dir, True,
+                              media_dir=media_dir, fonts_dir=fonts_dir, identity_file=identity_file))
+    _run(_pyinstaller_command("laserlab_cli_launcher.py", "LaserLabCLI", dist_dir, work_dir / "cli", spec_dir, False,
+                              media_dir=media_dir, fonts_dir=fonts_dir, identity_file=identity_file))
 
     gui_product = _gui_product(dist_dir)
     cli_product = dist_dir / executable_name("LaserLabCLI")
     for product in (gui_product, cli_product):
         if not product.exists():
             raise FileNotFoundError(f"PyInstaller product missing: {product}")
-    _smoke(gui_product, cli_product, fonts_included=fonts_dir is not None)
+    _smoke(gui_product, cli_product, fonts_included=fonts_dir is not None, build_identity=build_identity)
     _assert_source_unchanged(context)
 
     bundle_dir.mkdir()

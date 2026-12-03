@@ -29,6 +29,7 @@ DIAGNOSTIC_SCHEMA = "laserlab.diagnostics"
 DIAGNOSTIC_SCHEMA_VERSION = 1
 PATH_REDACTION_VERSION = "filesystem-paths-v2"
 SUPPORT_LOG_BYTES = 256 * 1024
+BUILD_IDENTITY_RESOURCE = "laserlab-build-identity.json"
 _LOGGER_NAME = "laserlab"
 _FIXED_ZIP_TIMESTAMP = (1980, 1, 1, 0, 0, 0)
 _DEPENDENCIES: dict[str, tuple[str, ...]] = {
@@ -157,6 +158,7 @@ def collect_diagnostics(experiment_dir: str | os.PathLike[str] | None = None) ->
             "entrypoint": _entrypoint_kind(),
             "platform": platform.platform(),
             "machine": platform.machine() or "unknown",
+            "build_identity": embedded_build_identity(),
         },
         "dependencies": {name: _dependency_record(distributions) for name, distributions in _DEPENDENCIES.items()},
         "native_runtime": {"opencv_import": _opencv_import_record()},
@@ -243,6 +245,33 @@ def _entrypoint_kind() -> str:
     executable_name = Path(sys.executable).stem.lower()
     return "cli" if executable_name.endswith("cli") else "gui"
 
+
+def embedded_build_identity() -> dict[str, str] | None:
+    """Report only the frozen executable's bounded, allowlisted build fields."""
+    root = getattr(sys, "_MEIPASS", None)
+    if not getattr(sys, "frozen", False) or not root:
+        return None
+    # Deliberately ignore the working directory, resource overrides, and a
+    # neighboring BUILD-INFO.json that might belong to a different binary.
+    resource = Path(root) / BUILD_IDENTITY_RESOURCE
+    if resource.is_symlink() or not resource.is_file():
+        return None
+    try:
+        with resource.open("rb") as handle:
+            raw = handle.read(4097)
+        if len(raw) > 4096:
+            return None
+        record = json.loads(raw)
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(record, dict) or record.get("version") != __version__:
+        return None
+    revision, target, channel = (record.get(key) for key in ("source_revision", "target", "build_channel"))
+    if (not isinstance(revision, str) or re.fullmatch(r"[a-f0-9]{40}", revision) is None
+            or target not in ("windows-x86_64", "linux-x86_64", "macos-x86_64", "macos-arm64")
+            or channel not in ("candidate", "release", "prerelease")):
+        return None
+    return {"version": __version__, "source_revision": revision, "target": target, "build_channel": channel}
 
 
 def _opencv_import_record() -> dict[str, Any]:
@@ -509,6 +538,7 @@ def _redaction_roots() -> list[tuple[str, str]]:
 __all__ = [
     "collect_diagnostics",
     "configure_logging",
+    "embedded_build_identity",
     "export_support_bundle",
     "get_log_path",
     "get_state_dir",

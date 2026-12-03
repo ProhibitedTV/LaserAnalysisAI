@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from .blinding import (
 )
 from .controls import generate_synthetic_nulls
 from .detectors import DetectorContext, run_detectors
+from .font_ocr import configured_font_ocr_adapters, reference_font_identity
 from .manifest import latest_run_dir, load_manifest, upgrade_manifest, write_manifest
 from .preprocessing import apply_profile_variants
 from .protocols import get_protocol_preset
@@ -46,6 +48,8 @@ def run_experiment(
     preprocessing_intensity: str | None = None,
     control_generation: str | None = None,
 ) -> dict[str, Any]:
+    # Freeze the selection for the entire run, including generated controls.
+    font_adapters = tuple(configured_font_ocr_adapters())
     try:
         import cv2
     except ImportError as exc:
@@ -119,6 +123,7 @@ def run_experiment(
                     blind_id=sample["blind_id"],
                     variant_name=processed.variant_name,
                     original_image=image,
+                    font_ocr_adapters=font_adapters,
                 ),
             )
 
@@ -189,6 +194,17 @@ def run_experiment(
     unblind_payload = build_unblind_payload(blinded_samples, results, manifest)
     unblind_payload["pre_run_quality"] = pre_run_quality
     protocol_summary = capture_protocol_summary(manifest.get("captures", []))
+    sealed_results = seal_results(results, blinded_samples)
+    font_ids = {adapter.engine_id for adapter in font_adapters}
+    font_attempts = Counter()
+    available_font_attempts = Counter()
+    for result in sealed_results:
+        for attempt in result["ocr_attempts"]:
+            engine_id = attempt.get("engine_id")
+            if engine_id in font_ids:
+                font_attempts[engine_id] += 1
+                if attempt.get("available"):
+                    available_font_attempts[engine_id] += 1
     run_record = {
         "schema_version": 1,
         "laserlab_version": __version__,
@@ -201,10 +217,24 @@ def run_experiment(
         "analysis_plan": plan,
         "blind_seed": blind_seed,
         "samples": seal_samples(blinded_samples),
-        "results": seal_results(results, blinded_samples),
+        "results": sealed_results,
         "aggregate_statistics": aggregate,
         "pre_run_quality": {"sealed": True},
         "replication_plan": {"sealed": True},
+        # Exploratory settings stay separate from primary replication gates.
+        # A selected font with zero attempts is not an unavailable attempt.
+        "font_ocr_provenance": {
+            "schema_version": 1,
+            "attempt_scope": "non_calibration_results",
+            "selected_references": [
+                {
+                    **reference_font_identity(adapter.variant),
+                    "attempt_count": font_attempts[adapter.engine_id],
+                    "available_attempt_count": available_font_attempts[adapter.engine_id],
+                }
+                for adapter in font_adapters
+            ],
+        },
         "analysis_configuration": {"version": "analysis-config-v1", "detectors": sorted(DEFAULT_DETECTORS),
                                    "preprocessing_profile_sha256": sha256_json(profile),
                                    "preprocessing_intensity": preprocessing_intensity, "control_generation": control_generation,
