@@ -132,6 +132,7 @@ class BlindGlyphReviewDemo(QWidget):
         self.begin.clicked.connect(self._next)
         layout.addWidget(self.begin)
         self.canvas = SketchCanvas()
+        self.canvas.setFocusPolicy(Qt.StrongFocus)
         layout.addWidget(self.canvas, 1)
         self.controls = QWidget()
         choices = QHBoxLayout(self.controls)
@@ -189,6 +190,9 @@ class BlindGlyphReviewDemo(QWidget):
         self.canvas.set_crop(self._images[self._trial])
         self.canvas.show()
         self.controls.show()
+        # Do not carry a focused answer button onto the next crop. A held
+        # Space key could otherwise submit several responses in succession.
+        self.canvas.setFocus()
 
     def _submit(self, choice):
         if self._trial is None:

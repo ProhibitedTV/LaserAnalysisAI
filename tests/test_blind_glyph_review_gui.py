@@ -50,6 +50,27 @@ class BlindGlyphReviewGUITests(unittest.TestCase):
         self.assertEqual([window.summary.item(row, 5).text() for row in range(3)],
                          ["Not measured"] * 3)
 
+    def test_keyboard_answer_focus_does_not_carry_to_the_next_crop(self):
+        window = BlindGlyphReviewDemo()
+        window.show()
+        self.addCleanup(window.close)
+        self.app.processEvents()
+        QTest.mouseClick(window.begin, Qt.LeftButton)
+        window.nothing.setFocus()
+        self.assertIs(window.focusWidget(), window.nothing)
+        QTest.keyClick(window.focusWidget(), Qt.Key_Space)
+        self.assertIn("Crop 2 of 3", window.status.text())
+        self.assertIs(window.focusWidget(), window.canvas)
+        QTest.keyClick(window.focusWidget(), Qt.Key_Space)
+        self.assertIn("Crop 2 of 3", window.status.text())
+        QTest.keyClick(window.focusWidget(), Qt.Key_Tab)
+        self.assertIs(window.focusWidget(), window.submit_sketch)
+        QTest.keyClick(window.focusWidget(), Qt.Key_Tab)
+        self.assertIs(window.focusWidget(), window.nothing)
+        QTest.keyClick(window.focusWidget(), Qt.Key_Space)
+        self.assertIn("Crop 3 of 3", window.status.text())
+        self.assertTrue(window.summary.isHidden())
+
     def test_real_canvas_gestures_report_overlap_only_after_both_reviews(self):
         window = BlindGlyphReviewDemo()
         window.show()
