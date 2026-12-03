@@ -138,6 +138,34 @@ class ExchangeTests(unittest.TestCase):
             self.run["results"][0]["ocr_attempts"] = attempts
             self.assertEqual(comparison(), {"status": "reference_metadata_unverified"})
 
+    def test_exchange_does_not_silently_drop_unselected_template_attempts(self):
+        oracle = reference_font_identity("oracle")
+        classic = reference_font_identity("classic")
+        self.run["font_ocr_provenance"] = {
+            "schema_version": 1, "selected_references": [oracle],
+        }
+        self.run["results"][0]["ocr_attempts"] = [
+            {**oracle, "available": True, "text": None},
+            {"engine_id": "pytesseract", "engine_version": "not audited for fonts", "text": "PRIVATE"},
+        ]
+        self.save()
+        draft = prepare_exchange(self.experiment)["document"]["font_comparison"]
+        self.assertEqual(draft["selected_references"], [oracle])
+        self.assertEqual(draft["status"], "descriptive")
+
+        for refs, unexpected in (([oracle], classic), ([], oracle)):
+            with self.subTest(selected=refs):
+                self.run["font_ocr_provenance"]["selected_references"] = refs
+                self.run["results"][0]["ocr_attempts"] = [{**unexpected, "text": "PRIVATE"}]
+                self.save()
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+                preview = json.loads(output.getvalue())
+                self.assertEqual(preview["document"]["font_comparison"],
+                                 {"status": "reference_metadata_unverified"})
+                self.assertNotIn("PRIVATE", output.getvalue())
+
     def test_hashes_and_one_linked_reference_require_explicit_selection(self):
         reference = {"source": "veilbreak", "record_type": "protocol", "record_id": 7}
         preview = prepare_exchange(self.experiment, include_source_hashes=True, reference=reference)
