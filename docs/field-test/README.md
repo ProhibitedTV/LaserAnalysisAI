@@ -9,9 +9,8 @@ not an independent scientific experiment.
 
 The desktop toggle and all-font baseline below refer to the
 [official v0.9.8 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.8).
-To check the newer **OCR reference fonts…** picker or a comma-separated
-subset in the CLI, use the [specific-font field guide](https://github.com/ProhibitedTV/LaserAnalysisAI/blob/088960ad1a9e0f4b4182fed46e457c9e6812cffc/docs/field-test/font-subsets.md)
-instead. Do not assume the latest release uses the same menu as v0.9.8.
+For the **OCR reference fonts…** picker or a comma-separated CLI subset,
+start with the [official v0.9.9 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.9). Download a native ZIP and sidecar as described below; you do not need an Actions artifact. For the menu steps and synthetic probes, use the **Desktop** and **Command line** sections of the [specific-font field guide](https://github.com/ProhibitedTV/LaserAnalysisAI/blob/088960ad1a9e0f4b4182fed46e457c9e6812cffc/docs/field-test/font-subsets.md#desktop). Its **Tested candidate** section describes a historical build, not the v0.9.9 release. Record the identity from your own `BUILD-INFO.json`.
 
 Download the native ZIP for your platform and its matching `.zip.sha256`
 file. GitHub's automatically generated **Source code** archives do not contain
