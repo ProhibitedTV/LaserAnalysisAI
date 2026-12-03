@@ -386,6 +386,13 @@ def _smoke_template_execution(cli_product: Path, cwd: Path) -> None:
         raise RuntimeError("Packaged font OCR did not reject a subset that mixes 'all' with a font")
 
 
+def _assert_packaged_build_identity(
+    observed: object, expected: dict[str, object] | None, *, product: str,
+) -> None:
+    if expected is not None and observed != expected:
+        raise RuntimeError(f"Packaged {product} diagnostics omitted or misreported the embedded build identity")
+
+
 def _smoke(
     gui_product: Path, cli_product: Path, *, fonts_included: bool = False,
     build_identity: dict[str, object] | None = None,
@@ -413,9 +420,9 @@ def _smoke(
                 )
             font_report = json.loads(font_report_path.read_text(encoding="utf-8"))
             if font_result.returncode != 0 or font_report.get("status") != "passed":
-                # The diagnostic has only variant names and Qt family values;
-                # it contains no experiment media, recording paths or secrets.
+                # Only build identity and font/Qt facts; no experiment data.
                 raise RuntimeError("Packaged GUI font smoke failed: " + json.dumps(font_report, sort_keys=True))
+            _assert_packaged_build_identity(font_report.get("build_identity"), build_identity, product="GUI")
             checked = subprocess.run(
                 [str(cli_product), "font-verify", "--require-all"],
                 cwd=unrelated_cwd, check=True, timeout=120,
@@ -444,8 +451,7 @@ def _smoke(
             text=True,
         )
         record = json.loads(diagnostics.stdout)
-        if build_identity is not None and record.get("runtime", {}).get("build_identity") != build_identity:
-            raise RuntimeError("Packaged CLI diagnostics omitted or misreported the embedded build identity")
+        _assert_packaged_build_identity(record.get("runtime", {}).get("build_identity"), build_identity, product="CLI")
         if fonts_included:
             _assert_packaged_codeofreality_diagnostics(record)
             _smoke_template_execution(cli_product, unrelated_cwd)

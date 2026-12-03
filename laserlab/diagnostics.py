@@ -158,7 +158,7 @@ def collect_diagnostics(experiment_dir: str | os.PathLike[str] | None = None) ->
             "entrypoint": _entrypoint_kind(),
             "platform": platform.platform(),
             "machine": platform.machine() or "unknown",
-            "build_identity": _embedded_build_identity(),
+            "build_identity": embedded_build_identity(),
         },
         "dependencies": {name: _dependency_record(distributions) for name, distributions in _DEPENDENCIES.items()},
         "native_runtime": {"opencv_import": _opencv_import_record()},
@@ -246,7 +246,7 @@ def _entrypoint_kind() -> str:
     return "cli" if executable_name.endswith("cli") else "gui"
 
 
-def _embedded_build_identity() -> dict[str, str] | None:
+def embedded_build_identity() -> dict[str, str] | None:
     """Report only the frozen executable's bounded, allowlisted build fields."""
     root = getattr(sys, "_MEIPASS", None)
     if not getattr(sys, "frozen", False) or not root:
@@ -538,6 +538,7 @@ def _redaction_roots() -> list[tuple[str, str]]:
 __all__ = [
     "collect_diagnostics",
     "configure_logging",
+    "embedded_build_identity",
     "export_support_bundle",
     "get_log_path",
     "get_state_dir",

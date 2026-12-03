@@ -101,7 +101,7 @@ class DiagnosticsTests(unittest.TestCase):
                 patch.dict(os.environ, {"LASERLAB_RESOURCE_ROOT": str(override)}),
                 patch.object(diagnostics, "get_log_path", return_value=root / "absent.log"),
             ):
-                self.assertIsNone(diagnostics._embedded_build_identity())
+                self.assertIsNone(diagnostics.embedded_build_identity())
                 artifact = bundled / filename
                 artifact.write_text(json.dumps({**expected, "private_notes": "must not export"}))
                 destination = diagnostics.export_support_bundle(root / "support.zip")
@@ -113,7 +113,7 @@ class DiagnosticsTests(unittest.TestCase):
                 for bad in ("{" * 4097, json.dumps({**expected, "version": "0.0.0"}),
                             json.dumps({**expected, "source_revision": str(root)})):
                     artifact.write_text(bad)
-                    self.assertIsNone(diagnostics._embedded_build_identity())
+                    self.assertIsNone(diagnostics.embedded_build_identity())
 
     def test_codeofreality_diagnostics_separate_selection_from_font_readiness(self) -> None:
         font_check = {

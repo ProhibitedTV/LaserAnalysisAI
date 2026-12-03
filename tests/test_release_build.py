@@ -367,6 +367,17 @@ class PackagedCodeOfRealityDiagnosticsTests(unittest.TestCase):
 
 
 class PackagedTemplateExecutionTests(unittest.TestCase):
+    def test_native_identity_gate_rejects_mismatched_or_missing_executable_metadata(self):
+        identity = {"version": release.__version__, "source_revision": "a" * 40,
+                    "target": "linux-x86_64", "build_channel": "candidate"}
+        for product in ("GUI", "CLI"):
+            with self.subTest(product=product):
+                release._assert_packaged_build_identity(identity, identity, product=product)
+                for wrong in (None, {**identity, "source_revision": "b" * 40},
+                              {**identity, "build_channel": "release"}):
+                    with self.assertRaisesRegex(RuntimeError, f"Packaged {product} diagnostics"):
+                        release._assert_packaged_build_identity(wrong, identity, product=product)
+
     def valid_record(self):
         from laserlab.branding import BRAND_FONT_VARIANTS
 
