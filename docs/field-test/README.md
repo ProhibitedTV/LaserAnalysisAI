@@ -5,22 +5,25 @@ CodeOfReality template comparisons without Tesseract or private research media.
 Neither file has a known encoded-text label. This is a software field check,
 not an independent scientific experiment.
 
-## 1. Obtain an identified candidate
+## 1. Start with the official stable build
 
-[Four-platform candidate run 45435587461](https://github.com/ProhibitedTV/LaserAnalysisAI/actions/runs/45435587461)
-passed all four automated native builds on November 24, 2026. Its package
-names contain source revision prefix `2453932af635`. This historical candidate
-predates later OCR changes; do not confuse it with the final integrated build.
-Prefer a newer fully qualified candidate when available. GitHub Actions
-artifact downloads may require signing in and expire.
+Download the ZIP for your platform and its matching `.zip.sha256` file from
+the [latest stable release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest).
+To reproduce the v0.9.8 baseline specifically, use the
+[v0.9.8 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.8).
 
-Choose the matching platform and extract the artifact, which contains a native
-ZIP and its `.sha256` sidecar. Check the native ZIP's SHA-256 against the sidecar
-before extracting it. On Windows, use `Get-FileHash -Algorithm SHA256 <zip-file>`
-in PowerShell; on Linux use `sha256sum <zip-file>`; on macOS use
-`shasum -a 256 <zip-file>`. Inspect the extracted `BUILD-INFO.json` for version,
-source_revision, target and build_channel. Keep older installs and experiment
-folders intact; extract the candidate into a new folder.
+Verify the native ZIP's SHA-256 against the sidecar before extracting it.
+On Windows, use `Get-FileHash -Algorithm SHA256 <zip-file>` in PowerShell.
+On Linux, use `sha256sum <zip-file>`; on macOS, use `shasum -a 256 <zip-file>`.
+Extract into a new folder without overwriting your prior install or experiment
+folders. Record the version, `source_revision`, target and `build_channel` from
+the extracted `BUILD-INFO.json`.
+
+If you're checking an upgrade or an English-only result, launch the executable
+directly from the new folder, not from a shortcut or a terminal on your PATH
+that might still point to the older version. Record whether the result came
+from the desktop app, the bundled CLI, or a separate tool. Use a development
+candidate only when testing that specific build, and record its exact revision.
 
 ## 2. Desktop check
 
@@ -33,7 +36,7 @@ A missing Tesseract installation is not a missing reference font.
 ## 3. Optional CLI check
 
 Save the raw [blank.pgm](blank.pgm) and [geometric.pgm](geometric.pgm)
-files in the extracted candidate folder. They are plain-text portable graymap
+files in the extracted release folder (or the candidate folder if explicitly testing a candidate). They are plain-text portable graymap
 images, not captures. Use a terminal opened in the extracted candidate folder.
 
 Windows PowerShell:
