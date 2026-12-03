@@ -92,6 +92,9 @@ def test_desktop_font_selection_reaches_the_sealed_analysis(tmp_path, monkeypatc
         selected = saved["font_ocr_provenance"]["selected_references"]
         assert [ref["variant"] for ref in selected] == ["oracle", "symbols-outline"]
         assert window.latest_report["font_ocr_provenance"] == saved["font_ocr_provenance"]
+        assert window.latest_report["font_control_summary"] == {"status": "sealed"}
+        html_path = Path(window.latest_report["local_paths"]["report_html"])
+        assert "Experimental font comparisons by source class" not in html_path.read_text(encoding="utf-8")
         monkeypatch.setenv(FONT_OCR_ENV, "classic")
         window.candidate_table.selectRow(0)
         window.show_selected_candidate()
@@ -106,6 +109,19 @@ def test_desktop_font_selection_reaches_the_sealed_analysis(tmp_path, monkeypatc
             observed = sum(a["engine_id"] == ref["engine_id"]
                            for record in saved["results"] for a in record["ocr_attempts"])
             assert ref["attempt_count"] == ref["available_attempt_count"] == observed > 0
+        unblinded = app_api.unblind_latest_run(experiment)
+        summary = unblinded["font_control_summary"]
+        assert summary["status"] == "descriptive"
+        assert len(summary["rows"]) == 6
+        for row in summary["rows"]:
+            assert row["possible_match"] == row["unavailable"] == row["failed"] == 0
+            if row["source_class"] == "generated_null":
+                assert row["observations"] == 0
+            else:
+                assert row["abstained"] >= row["observations"] > 0
+        html = html_path.read_text(encoding="utf-8")
+        assert "Experimental font comparisons by source class" in html
+        assert "Matched control (declared)" in html
     finally:
         if window.worker is not None:
             window.worker.wait(10000)
