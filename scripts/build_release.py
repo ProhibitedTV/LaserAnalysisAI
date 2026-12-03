@@ -35,6 +35,7 @@ from laserlab.diagnostics import BUILD_IDENTITY_RESOURCE  # noqa: E402
 BUNDLED_METADATA = ("fixture_manifest.json", "ATTRIBUTION.md", "optical_benchmark_reference.json",
                     "optical_benchmark_observations.json")
 FONT_RIGHTS_NOTICE = "CODEOFREALITY-PERMISSION.txt"
+CLI_SMOKE_VARIANTS = ("oracle", "classic")
 VENDORED_FONT_ARCHIVE = Path("assets/codeofreality/CodeOfReality-authorized-fonts.tar.xz")
 VENDORED_FONT_ARCHIVE_SHA256 = "ad07981b0bdf10d2d6c51a9a2cfe1f3ffc00bac1f7920a19fd491884d7b7a2a7"
 VENDORED_FONT_ATTESTATION = Path("docs/CODEOFREALITY_DISTRIBUTION_ATTESTATION.md")
@@ -371,7 +372,7 @@ def _smoke_template_execution(cli_product: Path, cwd: Path) -> None:
         _assert_packaged_template_attempts(json.loads(result.stdout), blank=name == "blank")
 
     path = cwd / "template-smoke-blank.png"
-    subset = ("oracle", "classic")
+    subset = CLI_SMOKE_VARIANTS
     command = [str(cli_product), "font-ocr", "--image", str(path), "--variant"]
     result = subprocess.run(
         [*command, ",".join(subset)], cwd=cwd, env=env, check=True,
@@ -384,6 +385,40 @@ def _smoke_template_execution(cli_product: Path, cwd: Path) -> None:
     )
     if invalid.returncode != 2 or invalid.stdout.strip() or "Unknown CodeOfReality font selection" not in invalid.stderr:
         raise RuntimeError("Packaged font OCR did not reject a subset that mixes 'all' with a font")
+
+
+def _assert_packaged_font_calibration(record: dict[str, object]) -> None:
+    """Require positive software witnesses without imposing a footage accuracy gate."""
+    rows = record.get("variants")
+    if (
+        record.get("purpose") != "synthetic-font-self-consistency-only"
+        or record.get("independent_laser_capture_count") != 0
+        or record.get("empirical_accuracy_validated") is not False
+        or record.get("evaluated_variants") != len(CLI_SMOKE_VARIANTS)
+        or not isinstance(rows, list)
+        or any(not isinstance(row, dict) for row in rows)
+        or tuple(row.get("variant") for row in rows) != CLI_SMOKE_VARIANTS
+    ):
+        raise RuntimeError("Packaged font calibration did not report the requested synthetic subset")
+    for row in rows:
+        if (
+            row.get("status") != "evaluated"
+            or not isinstance(row.get("correct_matches"), int) or row["correct_matches"] <= 0
+            or row.get("failed_attempts") != 0
+            or row.get("negative_control_failed_attempts") != 0
+            or row.get("negative_control_count") != 3
+        ):
+            raise RuntimeError("Packaged font calibration lacked a positive witness or complete synthetic controls")
+
+
+def _smoke_template_calibration(cli_product: Path, cwd: Path) -> None:
+    env = os.environ.copy()
+    env.pop("LASERLAB_BRAND_FONT_PATH", None)
+    check = subprocess.run(
+        [str(cli_product), "font-calibrate", "--variant", ",".join(CLI_SMOKE_VARIANTS)],
+        cwd=cwd, env=env, check=True, timeout=120, capture_output=True, text=True,
+    )
+    _assert_packaged_font_calibration(json.loads(check.stdout))
 
 
 def _assert_packaged_build_identity(
@@ -459,6 +494,7 @@ def _smoke(
         if fonts_included:
             _assert_packaged_codeofreality_diagnostics(record)
             _smoke_template_execution(cli_product, unrelated_cwd)
+            _smoke_template_calibration(cli_product, unrelated_cwd)
         fixtures = record.get("fixtures", {})
         if not fixtures.get("catalog_valid") or fixtures.get("bundled_file_count") != fixtures.get("redistributable_count"):
             raise RuntimeError("Packaged diagnostics did not find every bundled fixture")

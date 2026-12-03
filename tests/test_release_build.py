@@ -367,6 +367,28 @@ class PackagedCodeOfRealityDiagnosticsTests(unittest.TestCase):
 
 
 class PackagedTemplateExecutionTests(unittest.TestCase):
+    def test_native_calibration_requires_software_positive_and_limits_claims(self):
+        record = {
+            "purpose": "synthetic-font-self-consistency-only", "independent_laser_capture_count": 0,
+            "empirical_accuracy_validated": False, "evaluated_variants": 2,
+            "variants": [
+                {"variant": key, "status": "evaluated", "correct_matches": 23, "failed_attempts": 0,
+                 "negative_control_count": 3, "negative_control_failed_attempts": 0}
+                for key in ("oracle", "classic")
+            ],
+        }
+        release._assert_packaged_font_calibration(record)
+        with self.assertRaisesRegex(RuntimeError, "synthetic subset"):
+            release._assert_packaged_font_calibration({**record, "empirical_accuracy_validated": True})
+        with self.assertRaisesRegex(RuntimeError, "synthetic subset"):
+            release._assert_packaged_font_calibration({**record, "variants": record["variants"][::-1]})
+        for field, wrong in (("correct_matches", 0), ("negative_control_count", 2),
+                             ("negative_control_failed_attempts", 1)):
+            with self.subTest(field=field):
+                rows = [{**record["variants"][0], field: wrong}, record["variants"][1]]
+                with self.assertRaisesRegex(RuntimeError, "positive witness or complete synthetic controls"):
+                    release._assert_packaged_font_calibration({**record, "variants": rows})
+
     def test_native_identity_gate_rejects_mismatched_or_missing_executable_metadata(self):
         identity = {"version": release.__version__, "source_revision": "a" * 40,
                     "target": "linux-x86_64", "build_channel": "candidate"}
