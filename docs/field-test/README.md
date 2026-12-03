@@ -64,13 +64,17 @@ Linux/macOS terminal:
 ./LaserLabCLI font-ocr --image geometric.pgm --variant all
 ```
 
-Expected: seven verified fonts and seven distinct
-`codeofreality-template:<variant>` attempts for each image. The blank image
-should abstain with no text and no glyph boxes. The geometric image can produce
-either a match or abstention; it has no validated target label. Check
-`available` and `failure_reason` independently of text. Older candidate
-revisions can still echo English in shared settings; newer builds containing
-#100 should report null language and script for template attempts.
+For the official v0.9.8 build, use the exit code and JSON **together**. To
+record the code, run `$LASTEXITCODE` (PowerShell) or `echo $?` (Linux/macOS)
+immediately after the command.
+
+| Command and result | What to check |
+| --- | --- |
+| `font-verify --require-all`, exit 0 | `all_verified: true` and `verified_variants: 7`. This verifies resources, not the accuracy of any OCR result. |
+| `font-verify --require-all`, exit 2 with JSON | Check the individual `fonts` rows for the variant and status. A missing or rejected font is not a glyph mismatch. |
+| `font-ocr`, exit 0 | `comparison_complete: true` and seven distinct `codeofreality-template:<variant>` attempts. On the blank image each attempt should have null text, no glyph boxes, and null language and script. The geometric image can match or abstain; there is no validated target label. |
+| `font-ocr`, exit 2 with JSON attempts | `comparison_complete: false`. At least one font was unavailable or an attempt failed; use `available` and `failure_reason` to tell which. Do not count those rows as abstentions. |
+| `font-ocr`, exit 2 without JSON, with “Cannot read font OCR input image” | Fix the input file or folder first. The program did not reach font comparisons. Report a sanitized error, not the raw console line, which may include a local path. |
 
 ## 4. Interpret an English-only result
 
