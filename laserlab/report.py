@@ -299,7 +299,7 @@ def render_html_report(report: dict[str, Any]) -> str:
   {psychophysics_html}
   {falsification_html}
   {community_html}
-  {_font_control_html(report.get("font_control_summary", {})) if unblinded else ""}
+  {font_control_html(report.get("font_control_summary", {})) if unblinded else ""}
   <h2>Top Candidates</h2>
   <table>
     <thead>
@@ -315,8 +315,9 @@ def render_html_report(report: dict[str, Any]) -> str:
     return html_text
 
 
-def _font_control_html(summary: dict[str, Any]) -> str:
-    if summary.get("status") not in {"descriptive", "no_eligible_observations"}:
+def font_control_html(summary: dict[str, Any] | None) -> str:
+    """Render the descriptive source-class table shared by HTML and desktop Review."""
+    if not isinstance(summary, dict) or summary.get("status") not in {"descriptive", "no_eligible_observations"}:
         return ""
     heading = "<h2>Experimental font comparisons by source class</h2>"
     note = "<p>" + html.escape(summary["interpretation"]) + "</p>"

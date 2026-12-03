@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import cv2
 import numpy as np
-from PyQt5.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, QMessageBox
+from PyQt5.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, QMessageBox, QTextEdit
 
 from gui.lab_dashboard import LabDashboardWindow
 from gui.font_subset_smoke import smoke_desktop_font_subset
@@ -145,6 +145,8 @@ class FontSelectionIntegrationTests(unittest.TestCase):
             assert [ref["variant"] for ref in selected] == ["oracle", "symbols-outline"]
             assert window.latest_report["font_ocr_provenance"] == saved["font_ocr_provenance"]
             assert window.latest_report["font_control_summary"] == {"status": "sealed"}
+            self.assertTrue(window.font_summary_button.isHidden())
+            self.assertFalse(window.font_summary_button.isEnabled())
             html_path = Path(window.latest_report["local_paths"]["report_html"])
             assert "Experimental font comparisons by source class" not in html_path.read_text(encoding="utf-8")
             os.environ[FONT_OCR_ENV] = "classic"
@@ -174,6 +176,36 @@ class FontSelectionIntegrationTests(unittest.TestCase):
             html = html_path.read_text(encoding="utf-8")
             assert "Experimental font comparisons by source class" in html
             assert "Matched control (declared)" in html
+
+            window._unblind_finished(unblinded)
+            self.assertFalse(window.font_summary_button.isHidden())
+            self.assertTrue(window.font_summary_button.isEnabled())
+
+            displayed = []
+
+            def inspect_summary(dialog):
+                widget = dialog.findChild(QTextEdit, "fontComparisonSummary")
+                self.assertTrue(widget.isReadOnly())
+                displayed.append(widget.toPlainText())
+                return 0
+
+            with patch.object(QDialog, "exec_", new=inspect_summary):
+                window.font_summary_button.click()
+            self.assertEqual(len(displayed), 1)
+            for text in ("oracle", "symbols-outline", "Empirical laser (declared)",
+                         "Matched control (declared)", "Generated null probe", "not independent trials"):
+                self.assertIn(text, displayed[0])
+            self.assertNotIn(str(experiment), displayed[0])
+
+            # A stale table must not appear in a sealed or ambiguous report.
+            for state in (False, None, "true"):
+                window.latest_report = {**unblinded, "review_state": {"unblinded": state}}
+                window._populate_report(window.latest_report)
+                self.assertTrue(window.font_summary_button.isHidden())
+                self.assertFalse(window.font_summary_button.isEnabled())
+                with patch.object(QDialog, "exec_") as open_dialog:
+                    window.show_font_comparison_summary()
+                    open_dialog.assert_not_called()
         finally:
             if window.worker is not None:
                 window.worker.wait(10000)

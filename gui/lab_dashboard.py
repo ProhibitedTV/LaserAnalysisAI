@@ -54,7 +54,7 @@ from laserlab.font_ocr import FONT_OCR_ENV, configured_font_ocr_adapters
 from laserlab.font_qualification import inspect_font_resources
 from laserlab.artifacts import checked_image_artifact, load_json
 from laserlab.capture_inference import sample_class, source_class_label
-from laserlab.report import pair_quality_html
+from laserlab.report import font_control_html, pair_quality_html
 from laserlab.replication import comparison_html
 from laserlab.catalog_cache import CatalogCache, refresh_catalog, open_saved_catalog
 from laserlab.diagnostics import (
@@ -79,6 +79,20 @@ ISSUE_FORMS_PAGE = "https://github.com/ProhibitedTV/LaserAnalysisAI/issues/new/c
 
 
 LOGGER = logging.getLogger("laserlab.gui")
+
+
+def _unblinded_font_summary_html(report: dict[str, Any] | None) -> str:
+    # Despite permissive legacy defaults elsewhere, never show source-class
+    # counts without an explicit, affirmative unblinding flag on this report.
+    if not isinstance(report, dict):
+        return ""
+    state = report.get("review_state")
+    if not isinstance(state, dict) or state.get("unblinded") is not True:
+        return ""
+    try:
+        return font_control_html(report.get("font_control_summary"))
+    except (KeyError, TypeError):
+        return ""  # An old or incomplete report has no usable summary.
 
 
 def _validate_open_manifest(manifest: dict[str, Any]) -> None:
@@ -987,8 +1001,14 @@ class LabDashboardWindow(QMainWindow):
         self.unblind_button.clicked.connect(self.unblind_review)
         self.complete_review_button = QPushButton("Mark review complete")
         self.complete_review_button.clicked.connect(self.mark_review_complete)
+        self.font_summary_button = QPushButton("Font comparison summary")
+        self.font_summary_button.setToolTip("Compare exploratory font attempts by source class")
+        self.font_summary_button.hide()
+        self.font_summary_button.setEnabled(False)
+        self.font_summary_button.clicked.connect(self.show_font_comparison_summary)
         state_row.addWidget(self.review_state_label)
         state_row.addStretch(1)
+        state_row.addWidget(self.font_summary_button)
         state_row.addWidget(self.complete_review_button)
         state_row.addWidget(self.unblind_button)
         layout.addLayout(state_row)
@@ -2047,6 +2067,26 @@ class LabDashboardWindow(QMainWindow):
             if not silent:
                 self._error(str(exc))
 
+    def show_font_comparison_summary(self) -> None:
+        content = _unblinded_font_summary_html(self.latest_report)
+        if not content:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Font comparison summary")
+        dialog.resize(880, 450)
+        layout = QVBoxLayout(dialog)
+        details = QTextEdit(dialog)
+        details.setObjectName("fontComparisonSummary")
+        details.setReadOnly(True)
+        details.document().setDefaultStyleSheet("th, td { padding: 5px; }")
+        details.setHtml(content)
+        layout.addWidget(details, 1)
+        controls = QDialogButtonBox(QDialogButtonBox.Close, parent=dialog)
+        controls.rejected.connect(dialog.reject)
+        layout.addWidget(controls)
+        dialog.exec_()
+        dialog.deleteLater()
+
     def unblind_review(self) -> None:
         experiment = self._require_experiment()
         if not experiment:
@@ -2593,6 +2633,9 @@ class LabDashboardWindow(QMainWindow):
         stats = report.get("aggregate_statistics", {})
         summary = report.get("summary", {})
         unblinded = bool(report.get("review_state", {}).get("unblinded", True))
+        has_font_summary = bool(_unblinded_font_summary_html(report))
+        self.font_summary_button.setVisible(has_font_summary)
+        self.font_summary_button.setEnabled(has_font_summary)
         self.review_state_label.setText(
             "UNBLINDED / source roles visible" if unblinded else "BLINDED / source roles sealed"
         )

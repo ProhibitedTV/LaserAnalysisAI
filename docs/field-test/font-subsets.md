@@ -9,7 +9,7 @@ For a known candidate, [Actions run 47063239334](https://github.com/ProhibitedTV
 1. Open the candidate and check **Help > System Check**. It lists local font verification separately from Tesseract, whose default language is English. Newer builds also show **Build** and **Source revision** for the executable that actually opened. If the identity is unavailable, use the archive's `BUILD-INFO.json` and confirm which executable you launched.
 2. Open **Appearance > OCR reference fonts…**. Choose **Oracle** and **Classic OTF**, leave the other boxes unchecked, and click **OK**. This opts in for the next analysis in this session without changing the wordmark or Tesseract. To turn off comparisons, clear every box.
 3. Use **Run Analysis** on a new test experiment with only synthetic inputs. In **Review**, select a candidate. The saved selection should list just the two references, even if you later change the picker. **Abstained** means the reference ran but found no unambiguous match; **unavailable** means the comparison could not run; **selected, no attempt recorded** means there is no attempt for that font on the selected candidate.
-4. Source roles stay sealed in Review. Only after **Unblind and compare** does the HTML report show exploratory counts by source class. Generated null probes remain separate from empirical matched controls. Counts are attempts, not independent trials.
+4. Source roles stay sealed in Review. Only after **Unblind and compare** does the HTML report show exploratory counts by source class. Newer candidates also show these counts under **Review > Font comparison summary**. Generated null probes remain separate from empirical matched controls. Counts are attempts, not independent trials.
 
 ## Command line
 
