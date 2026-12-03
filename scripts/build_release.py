@@ -421,6 +421,56 @@ def _smoke_template_calibration(cli_product: Path, cwd: Path) -> None:
     _assert_packaged_font_calibration(json.loads(check.stdout))
 
 
+def _assert_packaged_symbol_controls(record: dict[str, object]) -> None:
+    """Check a synthetic tie and an unavailable blank are not pooled as two distances."""
+    rows = record.get("font_attempts")
+    if (
+        not isinstance(rows, list)
+        or any(not isinstance(row, dict) for row in rows)
+        or tuple(row.get("variant") for row in rows) != CLI_SMOKE_VARIANTS
+        or "tesseract" not in record or record["tesseract"] is not None
+    ):
+        raise RuntimeError("Packaged symbol comparison did not preserve the template subset without Tesseract")
+    for row in rows:
+        for role in ("laser", "reported_symbol"):
+            attempt = row.get(role)
+            if (not isinstance(attempt, dict) or attempt.get("available") is not True
+                    or attempt.get("engine_id") != f"codeofreality-template:{row['variant']}"
+                    or attempt.get("failure_reason") is not None):
+                raise RuntimeError("Packaged symbol comparison omitted a requested template attempt")
+    controls = record.get("control_comparisons") or []
+    summary = record.get("control_summary") or {}
+    if (
+        len(controls) != 2
+        or controls[0]["comparison"]["status"] != "unavailable"
+        or controls[0]["difference_in_normalized_pixel_distance"] is not None
+        or controls[1]["comparison"]["status"] != "measured"
+        or controls[1]["difference_in_normalized_pixel_distance"] != 0
+        or summary.get("measured_control_count") != 1
+        or summary.get("unavailable_control_count") != 1
+        or summary.get("laser_equal_to_control_count") != 1
+        or record.get("matched_negative_controls") != 0
+        or record.get("independent_replicates") != 0
+        or record.get("statistical_significance_estimated") is not False
+    ):
+        raise RuntimeError("Packaged symbol comparison confused unavailable controls, ties, or evidence claims")
+
+
+def _smoke_symbol_controls(cli_product: Path, cwd: Path) -> None:
+    # Reuse the temporary synthetic fixtures from _smoke_template_execution.
+    shape = str(cwd / "template-smoke-shape.png")
+    blank = str(cwd / "template-smoke-blank.png")
+    env = os.environ.copy()
+    env.pop("LASERLAB_BRAND_FONT_PATH", None)
+    check = subprocess.run(
+        [str(cli_product), "symbol-compare", "--laser-image", shape, "--reported-symbol-image", shape,
+         "--control-laser-image", blank, "--control-laser-image", shape,
+         "--variant", ",".join(CLI_SMOKE_VARIANTS), "--no-tesseract"],
+        cwd=cwd, env=env, check=True, timeout=120, capture_output=True, text=True,
+    )
+    _assert_packaged_symbol_controls(json.loads(check.stdout))
+
+
 def _assert_packaged_build_identity(
     observed: object, expected: dict[str, object] | None, *, product: str,
 ) -> None:
@@ -495,6 +545,7 @@ def _smoke(
             _assert_packaged_codeofreality_diagnostics(record)
             _smoke_template_execution(cli_product, unrelated_cwd)
             _smoke_template_calibration(cli_product, unrelated_cwd)
+            _smoke_symbol_controls(cli_product, unrelated_cwd)
         fixtures = record.get("fixtures", {})
         if not fixtures.get("catalog_valid") or fixtures.get("bundled_file_count") != fixtures.get("redistributable_count"):
             raise RuntimeError("Packaged diagnostics did not find every bundled fixture")

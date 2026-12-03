@@ -367,6 +367,33 @@ class PackagedCodeOfRealityDiagnosticsTests(unittest.TestCase):
 
 
 class PackagedTemplateExecutionTests(unittest.TestCase):
+    def test_native_symbol_comparison_keeps_unavailable_controls_separate_from_ties(self):
+        rows = []
+        for variant in ("oracle", "classic"):
+            attempt = {"engine_id": "codeofreality-template:" + variant, "available": True, "failure_reason": None}
+            rows.append({"variant": variant, "laser": attempt, "reported_symbol": attempt})
+        controls = [
+            {"comparison": {"status": "unavailable"}, "difference_in_normalized_pixel_distance": None},
+            {"comparison": {"status": "measured"}, "difference_in_normalized_pixel_distance": 0},
+        ]
+        record = {
+            "font_attempts": rows, "control_comparisons": controls, "tesseract": None,
+            "control_summary": {
+                "measured_control_count": 1, "unavailable_control_count": 1, "laser_equal_to_control_count": 1,
+            },
+            "independent_replicates": 0, "matched_negative_controls": 0, "statistical_significance_estimated": False,
+        }
+        release._assert_packaged_symbol_controls(record)
+        bad_controls = [{**controls[0], "difference_in_normalized_pixel_distance": 0}, controls[1]]
+        with self.assertRaisesRegex(RuntimeError, "confused unavailable"):
+            release._assert_packaged_symbol_controls({**record, "control_comparisons": bad_controls})
+        with self.assertRaisesRegex(RuntimeError, "confused unavailable"):
+            release._assert_packaged_symbol_controls({**record, "independent_replicates": 1})
+        with self.assertRaisesRegex(RuntimeError, "template subset"):
+            release._assert_packaged_symbol_controls({**record, "tesseract": {}})
+        with self.assertRaisesRegex(RuntimeError, "template subset"):
+            release._assert_packaged_symbol_controls({**record, "font_attempts": rows[::-1]})
+
     def test_native_calibration_requires_software_positive_and_limits_claims(self):
         record = {
             "purpose": "synthetic-font-self-consistency-only", "independent_laser_capture_count": 0,
