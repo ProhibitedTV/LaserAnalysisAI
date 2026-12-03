@@ -367,6 +367,36 @@ class PackagedCodeOfRealityDiagnosticsTests(unittest.TestCase):
 
 
 class PackagedTemplateExecutionTests(unittest.TestCase):
+    @staticmethod
+    def references(variants):
+        from laserlab.font_ocr import reference_font_identity
+
+        return [reference_font_identity(variant) for variant in variants]
+
+    def test_all_cli_qualifiers_reject_wrong_or_unexpected_reference_metadata(self):
+        variants = release.CLI_SMOKE_VARIANTS
+        refs = self.references(variants)
+        entrypoints = {
+            "font-ocr": lambda record: release._assert_packaged_template_attempts(
+                record, blank=True, variants=variants,
+            ),
+            "font-calibrate": release._assert_packaged_font_calibration,
+            "symbol-compare": release._assert_packaged_symbol_controls,
+        }
+        bad_records = (
+            {},
+            {"selected_references": refs[::-1]},
+            {"selected_references": refs + self.references(("symbols-outline",))},
+            {"selected_references": [{**refs[0], "expected_font_sha256": "0" * 64}, refs[1]]},
+            {"selected_references": [{**refs[0], "engine_version": "old"}, refs[1]]},
+            {"selected_references": [{**refs[0], "path": "unexpected"}, refs[1]]},
+        )
+        for command, qualify in entrypoints.items():
+            for case, record in enumerate(bad_records):
+                with self.subTest(command=command, case=case):
+                    with self.assertRaisesRegex(RuntimeError, f"{command}.*selected reference identities"):
+                        qualify(record)
+
     def test_native_symbol_comparison_keeps_unavailable_controls_separate_from_ties(self):
         rows = []
         for variant in ("oracle", "classic"):
@@ -378,6 +408,7 @@ class PackagedTemplateExecutionTests(unittest.TestCase):
         ]
         record = {
             "font_attempts": rows, "control_comparisons": controls, "tesseract": None,
+            "selected_references": self.references(release.CLI_SMOKE_VARIANTS),
             "control_summary": {
                 "measured_control_count": 1, "unavailable_control_count": 1, "laser_equal_to_control_count": 1,
             },
@@ -398,6 +429,7 @@ class PackagedTemplateExecutionTests(unittest.TestCase):
         record = {
             "purpose": "synthetic-font-self-consistency-only", "independent_laser_capture_count": 0,
             "empirical_accuracy_validated": False, "evaluated_variants": 2,
+            "selected_references": self.references(release.CLI_SMOKE_VARIANTS),
             "variants": [
                 {"variant": key, "status": "evaluated", "correct_matches": 23, "failed_attempts": 0,
                  "negative_control_count": 3, "negative_control_failed_attempts": 0}
@@ -430,7 +462,7 @@ class PackagedTemplateExecutionTests(unittest.TestCase):
     def valid_record(self):
         from laserlab.branding import BRAND_FONT_VARIANTS
 
-        return {"attempts": [
+        return {"selected_references": self.references(BRAND_FONT_VARIANTS), "attempts": [
             {"engine_id": f"codeofreality-template:{variant}", "available": True,
              "failure_reason": None, "text": None, "confidence": None,
              "settings": {"language": None, "script": None},
@@ -464,11 +496,12 @@ class PackagedTemplateExecutionTests(unittest.TestCase):
         attempts = {item["engine_id"].split(":", 1)[1]: item for item in record["attempts"]}
         subset = ("oracle", "classic")
         selected = [attempts[variant] for variant in subset]
-        release._assert_packaged_template_attempts({"attempts": selected}, blank=True, variants=subset)
+        record = {"selected_references": self.references(subset), "attempts": selected}
+        release._assert_packaged_template_attempts(record, blank=True, variants=subset)
         for wrong in (selected[::-1], selected + [attempts["symbols-outline"]], selected[:1]):
             with self.subTest(wrong=wrong):
                 with self.assertRaisesRegex(RuntimeError, "in order"):
-                    release._assert_packaged_template_attempts({"attempts": wrong}, blank=True, variants=subset)
+                    release._assert_packaged_template_attempts({**record, "attempts": wrong}, blank=True, variants=subset)
 
     def test_execution_errors_and_misleading_metadata_are_rejected(self):
         for field, value in (

@@ -29,7 +29,7 @@ if str(ROOT) not in sys.path:
 
 from laserlab import __version__  # noqa: E402
 from laserlab.fixtures import FIXTURE_CATALOG, validate_fixture_catalog  # noqa: E402
-from laserlab.branding import BRAND_FONT_VARIANTS  # noqa: E402
+from laserlab.branding import BRAND_FONT_VARIANTS, KNOWN_FONT_SHA256  # noqa: E402
 from laserlab.diagnostics import BUILD_IDENTITY_RESOURCE  # noqa: E402
 
 BUNDLED_METADATA = ("fixture_manifest.json", "ATTRIBUTION.md", "optical_benchmark_reference.json",
@@ -317,10 +317,30 @@ def _assert_packaged_codeofreality_diagnostics(record: dict[str, object]) -> Non
         )
 
 
+def _assert_packaged_selected_references(
+    record: dict[str, object], variants: tuple[str, ...], *, command: str,
+) -> None:
+    """Check frozen output against the reviewed pins, not its own serializer."""
+    from laserlab.font_ocr import TEMPLATE_VERSION
+
+    expected = [
+        {
+            "variant": variant,
+            "engine_id": f"codeofreality-template:{variant}",
+            "engine_version": TEMPLATE_VERSION,
+            "expected_font_sha256": KNOWN_FONT_SHA256[BRAND_FONT_VARIANTS[variant][1]],
+        }
+        for variant in variants
+    ]
+    if record.get("selected_references") != expected:
+        raise RuntimeError(f"Packaged {command} omitted or misreported the reviewed selected reference identities")
+
+
 def _assert_packaged_template_attempts(
     record: dict[str, object], *, blank: bool, variants: tuple[str, ...] = tuple(BRAND_FONT_VARIANTS)
 ) -> None:
     """Verify actual template execution, not empirical recognition accuracy."""
+    _assert_packaged_selected_references(record, variants, command="font-ocr")
     attempts = record.get("attempts")
     expected = [f"codeofreality-template:{variant}" for variant in variants]
     if (
@@ -389,6 +409,7 @@ def _smoke_template_execution(cli_product: Path, cwd: Path) -> None:
 
 def _assert_packaged_font_calibration(record: dict[str, object]) -> None:
     """Require positive software witnesses without imposing a footage accuracy gate."""
+    _assert_packaged_selected_references(record, CLI_SMOKE_VARIANTS, command="font-calibrate")
     rows = record.get("variants")
     if (
         record.get("purpose") != "synthetic-font-self-consistency-only"
@@ -423,6 +444,7 @@ def _smoke_template_calibration(cli_product: Path, cwd: Path) -> None:
 
 def _assert_packaged_symbol_controls(record: dict[str, object]) -> None:
     """Check a synthetic tie and an unavailable blank are not pooled as two distances."""
+    _assert_packaged_selected_references(record, CLI_SMOKE_VARIANTS, command="symbol-compare")
     rows = record.get("font_attempts")
     if (
         not isinstance(rows, list)
