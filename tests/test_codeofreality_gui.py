@@ -13,9 +13,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtWidgets import QApplication, QLabel
+from PyQt5.QtWidgets import QApplication, QCheckBox, QDialog, QLabel
 from gui.lab_dashboard import LabDashboardWindow, _ocr_readiness_lines, _saved_ocr_mode_lines
-from laserlab.font_ocr import FONT_OCR_ENV
+from laserlab.font_ocr import FONT_OCR_ENV, configured_font_ocr_adapters
 
 
 class CodeOfRealityFontGuiTests(unittest.TestCase):
@@ -87,6 +87,44 @@ class CodeOfRealityFontGuiTests(unittest.TestCase):
         self.assertIn("4/7", warning.call_args.args[2])
         self.assertIn("not silently fall back to English OCR", warning.call_args.args[2])
         self.assertIn("4/7", self.window.status.currentMessage())
+
+    def test_font_picker_applies_only_selected_fonts_and_preserves_wordmark(self):
+        def choose_two(dialog):
+            boxes = {box.text(): box for box in dialog.findChildren(QCheckBox)}
+            self.assertFalse(any(box.isChecked() for box in boxes.values()))
+            boxes["Classic OTF"].setChecked(True)
+            boxes["Oracle"].setChecked(True)
+            return QDialog.Accepted
+
+        report = {"verified_variants": 2, "fonts": [
+            {"variant": name, "status": "verified"} for name in ("classic", "oracle")
+        ]}
+        with patch.dict(os.environ, {FONT_OCR_ENV: ""}), \
+             patch.object(QDialog, "exec_", new=choose_two), \
+             patch("gui.lab_dashboard.inspect_font_resources", return_value=report), \
+             patch("gui.lab_dashboard.QMessageBox.warning") as warning:
+            self.window.font_ocr_options.trigger()
+            self.assertEqual([adapter.variant for adapter in configured_font_ocr_adapters()], ["classic", "oracle"])
+            self.assertEqual(self.window.brand_font_variant, "classic")
+            self.assertTrue(self.window.experimental_font_ocr.isChecked())
+            self.window.experimental_font_ocr.trigger()
+            self.assertEqual(configured_font_ocr_adapters(), [])
+            self.window.experimental_font_ocr.trigger()
+            self.assertEqual(os.environ[FONT_OCR_ENV], "classic,oracle")
+        warning.assert_not_called()
+
+    def test_picker_cancel_and_busy_state_preserve_active_selection(self):
+        with patch.dict(os.environ, {FONT_OCR_ENV: "symbols-outline"}), \
+             patch.object(QDialog, "exec_", return_value=QDialog.Rejected) as run_dialog:
+            self.window.font_ocr_options.trigger()
+            self.assertEqual(os.environ[FONT_OCR_ENV], "symbols-outline")
+            self.window._set_busy(True)
+            self.assertFalse(self.window.font_ocr_options.isEnabled())
+            self.assertFalse(self.window.experimental_font_ocr.isEnabled())
+            self.window.choose_font_ocr_variants()
+            self.window.toggle_experimental_font_ocr(False)
+            self.assertEqual(os.environ[FONT_OCR_ENV], "symbols-outline")
+        run_dialog.assert_called_once()
 
     def test_review_displays_recorded_ocr_engines_not_current_preferences(self):
         lines = _saved_ocr_mode_lines([

@@ -10,12 +10,12 @@ from __future__ import annotations
 from statistics import median
 from typing import Any
 
-from .branding import BRAND_FONT_VARIANTS
 from .font_ocr import (
     TEMPLATE_VERSION,
     CodeOfRealityTemplateAdapter,
     _normalise_glyph,
     _source_mask,
+    resolve_font_variants,
 )
 from .ocr_adapters import OCRRequest, TesseractAdapter
 
@@ -91,8 +91,7 @@ def compare_reported_and_laser_symbols(
     if len(controls) > 32:
         raise ValueError("At most 32 control laser crops can be compared per diagnostic")
 
-    if variant != "all" and variant not in BRAND_FONT_VARIANTS:
-        raise ValueError("Unknown CodeOfReality font variant")
+    variants = resolve_font_variants(variant)
     for label, image in (
         ("laser", laser_image), ("reported symbol", reported_symbol_image),
         *((f"control laser {index + 1}", control) for index, control in enumerate(controls)),
@@ -154,7 +153,6 @@ def compare_reported_and_laser_symbols(
         "statistical_significance_estimated": False,
         "control_independence_verified": False,
     }
-    variants = list(BRAND_FONT_VARIANTS) if variant == "all" else [variant]
     comparisons = []
     for name in variants:
         adapter = CodeOfRealityTemplateAdapter(name)

@@ -213,6 +213,10 @@ Try it with one local image (without sending the image to a network service):
 python -m laserlab.cli font-ocr --image C:\\Research\\glyph-test.png --variant all
 ```
 
+Use a comma-separated list to compare only particular reviewed fonts, for example
+`--variant classic,oracle,symbols-outline`. The same option works with
+`symbol-compare` and `font-calibrate`. Use `--help` to list the supported IDs.
+
 The standalone command reports `comparison_complete` separately from any match.
 Exit code 0 means all requested variants completed (including valid abstentions);
 exit code 2 means at least one engine failed or was unavailable. JSON retains all
@@ -221,7 +225,9 @@ recognition accuracy, and a user-supplied image is not assumed to have known tex
 
 To also include these experiments in the regular blinded analysis pipeline,
 turn on **Appearance > Compare CodeOfReality glyphs (experimental)** in the
-desktop app before starting a new run (this switch is session-only).
+desktop app before starting a new run (this switch is session-only). Use
+**Appearance > OCR reference fonts…** to choose a subset. Your choices affect
+the next run, not the wordmark, Tesseract, or previously saved results.
 Alternatively, opt in before launching LaserLab or running its CLI:
 
 ```powershell

@@ -54,6 +54,22 @@ class FontOCRCLITests(unittest.TestCase):
         self.assertEqual(len(result["attempts"]), 7)
         self.assertEqual(len({a["engine_id"] for a in result["attempts"]}), 7)
 
+    def test_subset_compares_only_requested_fonts_in_order(self):
+        code, result = self.run_cli((True, None), OCRPayload(), "oracle, classic, oracle")
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            [a["engine_id"] for a in result["attempts"]],
+            ["codeofreality-template:oracle", "codeofreality-template:classic"],
+        )
+
+    def test_invalid_subset_is_rejected_before_reading_input(self):
+        for invalid in ("classic,unknown", "all,oracle", "classic,", ""):
+            with self.subTest(invalid=invalid), patch("cv2.imread") as reader, \
+                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                main(["font-ocr", "--image", "dummy.png", "--variant", invalid])
+            self.assertEqual(error.exception.code, 2)
+            reader.assert_not_called()
+
     def test_match_is_completed_but_not_scientific_validation(self):
         code, result = self.run_cli((True, None), OCRPayload(text="a"))
         self.assertEqual(code, 0)

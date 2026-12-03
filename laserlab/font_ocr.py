@@ -48,6 +48,20 @@ def reference_alphabet(variant: str) -> str:
     return _EXTENDED_CHARS
 
 
+def resolve_font_variants(selection: str) -> list[str]:
+    """Expand all or an ordered, comma-separated selection of reviewed font IDs."""
+    value = selection.strip().lower()
+    if value == "all":
+        return list(BRAND_FONT_VARIANTS)
+    variants = [name.strip() for name in value.split(",")]
+    if any(name not in BRAND_FONT_VARIANTS for name in variants):
+        raise ValueError(
+            "Unknown CodeOfReality font selection. Choose 'all' alone or comma-separated font IDs: "
+            + ", ".join(BRAND_FONT_VARIANTS)
+        )
+    return list(dict.fromkeys(variants))
+
+
 def configured_font_ocr_adapters() -> list["CodeOfRealityTemplateAdapter"]:
     """Return explicit research adapters selected with LASERLAB_FONT_OCR_VARIANTS.
 
@@ -55,16 +69,11 @@ def configured_font_ocr_adapters() -> list["CodeOfRealityTemplateAdapter"]:
     versions. Set to 'all' or e.g. 'classic,oracle' for side-by-side attempts.
     Invalid values are ignored safely without turning on heuristic OCR.
     """
-    value = os.environ.get(FONT_OCR_ENV, "").strip().lower()
-    if not value:
+    try:
+        variants = resolve_font_variants(os.environ.get(FONT_OCR_ENV, ""))
+    except ValueError:
         return []
-    if value == "all":
-        variants = list(BRAND_FONT_VARIANTS)
-    else:
-        variants = [item.strip() for item in value.split(",")]
-    if not variants or any(item not in BRAND_FONT_VARIANTS for item in variants):
-        return []
-    return [CodeOfRealityTemplateAdapter(item) for item in dict.fromkeys(variants)]
+    return [CodeOfRealityTemplateAdapter(name) for name in variants]
 
 
 def _normalise_glyph(image: Any) -> Any:

@@ -17,6 +17,8 @@ from PyQt5.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
+    QDialogButtonBox,
     QDoubleSpinBox,
     QFileDialog,
     QInputDialog,
@@ -282,6 +284,7 @@ class LabDashboardWindow(QMainWindow):
         if self.brand_font_variant != "system" and self.brand_font_variant not in BRAND_FONT_VARIANTS:
             self.brand_font_variant = "classic"
         self.brand_font_family = load_brand_font(self.brand_font_variant)
+        self._font_ocr_selection = [adapter.variant for adapter in configured_font_ocr_adapters()]
         self._build_ui()
         self._apply_style()
         self._load_fixtures()
@@ -325,12 +328,16 @@ class LabDashboardWindow(QMainWindow):
         appearance_menu.addSeparator()
         self.experimental_font_ocr = QAction("Compare CodeOfReality glyphs (experimental)", self)
         self.experimental_font_ocr.setCheckable(True)
-        self.experimental_font_ocr.setChecked(bool(configured_font_ocr_adapters()))
+        self.experimental_font_ocr.setChecked(bool(self._font_ocr_selection))
         self.experimental_font_ocr.setToolTip(
             "Add opt-in reference-shape OCR attempts on the next run; not a validated decoder."
         )
         self.experimental_font_ocr.triggered.connect(self.toggle_experimental_font_ocr)
         appearance_menu.addAction(self.experimental_font_ocr)
+        self.font_ocr_options = QAction("OCR reference fonts…", self)
+        self.font_ocr_options.setToolTip("Choose which CodeOfReality templates to compare in the next run.")
+        self.font_ocr_options.triggered.connect(self.choose_font_ocr_variants)
+        appearance_menu.addAction(self.font_ocr_options)
 
         help_menu = self.menuBar().addMenu("Help")
         walkthrough = QAction("First-time walkthrough", self)
@@ -1353,34 +1360,85 @@ class LabDashboardWindow(QMainWindow):
         else:
             QMessageBox.information(self, "CodeOfReality fonts installed", message)
 
+    def choose_font_ocr_variants(self) -> None:
+        """Select reviewed OCR references without changing the decorative wordmark."""
+        if self._busy:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("CodeOfReality OCR reference fonts")
+        layout = QVBoxLayout(dialog)
+        instructions = QLabel(
+            "Choose the experimental templates to compare on the next run. "
+            "Leave every box unchecked to turn template comparisons off. "
+            "This does not change the wordmark or Tesseract."
+        )
+        instructions.setWordWrap(True)
+        layout.addWidget(instructions)
+        selected = {adapter.variant for adapter in configured_font_ocr_adapters()}
+        boxes = {}
+        for variant, (label, _, _) in BRAND_FONT_VARIANTS.items():
+            box = QCheckBox(label, dialog)
+            box.setChecked(variant in selected)
+            layout.addWidget(box)
+            boxes[variant] = box
+
+        def set_all(checked: bool) -> None:
+            for box in boxes.values():
+                box.setChecked(checked)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.addButton("Select all", QDialogButtonBox.ActionRole).clicked.connect(lambda: set_all(True))
+        buttons.addButton("Clear selection", QDialogButtonBox.ActionRole).clicked.connect(lambda: set_all(False))
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec_() == QDialog.Accepted:
+            self._apply_font_ocr_variants([variant for variant, box in boxes.items() if box.isChecked()])
+
     def toggle_experimental_font_ocr(self, enabled: bool) -> None:
         """Opt in to unvalidated reference-glyph OCR for subsequent runs only."""
-        if enabled:
-            os.environ[FONT_OCR_ENV] = "all"
-            try:
-                verified = int(inspect_font_resources()["verified_variants"])
-            except Exception:
-                verified = 0
-                QMessageBox.warning(
-                    self, "CodeOfReality reference check failed",
-                    "Template OCR is selected for the next run, but font readiness could not be checked. "
-                    "Use Help > System Check before treating any result as a completed comparison."
-                )
-            else:
-                if verified != len(BRAND_FONT_VARIANTS):
-                    QMessageBox.warning(
-                        self, "CodeOfReality references incomplete",
-                        f"Template OCR is selected for the next run, but only {verified}/{len(BRAND_FONT_VARIANTS)} "
-                        "font references are verified. Missing or invalid variants will report unavailable, "
-                        "not silently fall back to English OCR. See Help > System Check."
-                    )
-            self.status.showMessage(
-                f"Experimental CodeOfReality templates selected for the next run ({verified}/7 verified); "
-                "this does not train Tesseract or validate a language."
-            )
-        else:
+        if self._busy:
+            self.experimental_font_ocr.setChecked(bool(configured_font_ocr_adapters()))
+            return
+        selection = self._font_ocr_selection or list(BRAND_FONT_VARIANTS)
+        self._apply_font_ocr_variants(selection if enabled else [])
+
+    def _apply_font_ocr_variants(self, variants: list[str]) -> None:
+        self.experimental_font_ocr.setChecked(bool(variants))
+        if not variants:
             os.environ.pop(FONT_OCR_ENV, None)
             self.status.showMessage("Experimental CodeOfReality template comparisons disabled.")
+            return
+
+        self._font_ocr_selection = variants.copy()
+        total = len(variants)
+        all_selected = total == len(BRAND_FONT_VARIANTS)
+        os.environ[FONT_OCR_ENV] = "all" if all_selected else ",".join(variants)
+        try:
+            report = inspect_font_resources()
+            statuses = {item["variant"]: item["status"] for item in report.get("fonts", [])}
+            verified = int(report["verified_variants"]) if all_selected else sum(
+                statuses.get(variant) == "verified" for variant in variants
+            )
+        except Exception:
+            verified = 0
+            QMessageBox.warning(
+                self, "CodeOfReality reference check failed",
+                "Template OCR is selected for the next run, but font readiness could not be checked. "
+                "Use Help > System Check before treating any result as a completed comparison."
+            )
+        else:
+            if verified != total:
+                QMessageBox.warning(
+                    self, "CodeOfReality references incomplete",
+                    f"Template OCR is selected for the next run, but only {verified}/{total} "
+                    "selected font references are verified. Missing or invalid variants will report unavailable, "
+                    "not silently fall back to English OCR. See Help > System Check."
+                )
+        self.status.showMessage(
+            f"Experimental CodeOfReality templates selected for the next run ({verified}/{total} verified); "
+            "this does not train Tesseract or validate a language."
+        )
 
     def show_quick_start(self) -> None:
         """Short, supportive guide for users without a technical background."""
@@ -2846,6 +2904,8 @@ class LabDashboardWindow(QMainWindow):
         enabled = not busy
         self.setup_steps.setEnabled(enabled)
         self.recent_menu.setEnabled(enabled)
+        self.experimental_font_ocr.setEnabled(enabled)
+        self.font_ocr_options.setEnabled(enabled)
         self.profile_combo.setEnabled(enabled)
         self.blind_seed.setEnabled(enabled)
         for button in (
