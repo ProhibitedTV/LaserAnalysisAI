@@ -423,6 +423,10 @@ def _smoke(
                 # Only build identity and font/Qt facts; no experiment data.
                 raise RuntimeError("Packaged GUI font smoke failed: " + json.dumps(font_report, sort_keys=True))
             _assert_packaged_build_identity(font_report.get("build_identity"), build_identity, product="GUI")
+            if font_report.get("desktop_font_subset") != {
+                "selected_variants": ["oracle", "symbols-outline"], "sealed": True, "blank_abstained": True,
+            }:
+                raise RuntimeError("Packaged GUI did not complete its sealed font-subset analysis")
             checked = subprocess.run(
                 [str(cli_product), "font-verify", "--require-all"],
                 cwd=unrelated_cwd, check=True, timeout=120,

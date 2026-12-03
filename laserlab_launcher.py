@@ -69,6 +69,9 @@ if __name__ == "__main__":
                 )
                 if report["status"] != "passed":
                     report["error"] = "One or more Qt font-family registrations did not match"
+                else:
+                    from gui.font_subset_smoke import smoke_desktop_font_subset
+                    report["desktop_font_subset"] = smoke_desktop_font_subset()
         except Exception as exc:
             report["error"] = type(exc).__name__
             report["status"] = "failed"

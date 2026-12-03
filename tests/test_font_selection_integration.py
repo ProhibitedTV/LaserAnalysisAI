@@ -13,11 +13,27 @@ import numpy as np
 from PyQt5.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, QMessageBox
 
 from gui.lab_dashboard import LabDashboardWindow
+from gui.font_subset_smoke import smoke_desktop_font_subset
 from laserlab import app_api
 from laserlab import pipeline
 from laserlab.artifacts import load_json
 from laserlab.branding import BRAND_FONT_VARIANTS, KNOWN_FONT_SHA256, install_font_archive
 from laserlab.font_ocr import FONT_OCR_ENV, TEMPLATE_VERSION
+
+
+def test_native_smoke_uses_the_real_picker_and_restores_prior_preference(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.setattr("laserlab.branding.get_state_dir", lambda: tmp_path)
+    monkeypatch.setenv(FONT_OCR_ENV, "classic")
+    monkeypatch.delenv("LASERLAB_BRAND_FONT_PATH", raising=False)
+    install_font_archive(root / "assets/codeofreality/CodeOfReality-authorized-fonts.tar.xz",
+                         destination_dir=tmp_path / "fonts")
+    with patch("laserlab.detectors._TESSERACT_ADAPTER.availability", return_value=(False, "not installed")):
+        result = smoke_desktop_font_subset()
+    assert result == {"selected_variants": ["oracle", "symbols-outline"], "sealed": True, "blank_abstained": True}
+    assert os.environ[FONT_OCR_ENV] == "classic"
+    app.processEvents()
 
 
 def test_desktop_font_selection_reaches_the_sealed_analysis(tmp_path, monkeypatch):
