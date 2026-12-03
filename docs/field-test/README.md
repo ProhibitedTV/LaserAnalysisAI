@@ -37,7 +37,7 @@ A missing Tesseract installation is not a missing reference font.
 
 Save the raw [blank.pgm](blank.pgm) and [geometric.pgm](geometric.pgm)
 files in the extracted release folder (or the candidate folder if explicitly testing a candidate). They are plain-text portable graymap
-images, not captures. Use a terminal opened in the extracted candidate folder.
+images, not captures. Use a terminal opened in the same extracted folder.
 
 Windows PowerShell:
 
@@ -63,7 +63,19 @@ either a match or abstention; it has no validated target label. Check
 revisions can still echo English in shared settings; newer builds containing
 #100 should report null language and script for template attempts.
 
-## 4. Record results
+## 4. Interpret an English-only result
+
+| What you see | What it tells you |
+| --- | --- |
+| System Check lists English / `eng` only under Tesseract | That is the general OCR baseline, not a template-font fallback. Changing the wordmark does not enable template comparisons. |
+| `font-verify --require-all` verifies fewer than seven references | Check which reference is missing or rejected before testing recognition. This is not a failed glyph match. |
+| The blank CLI result has seven available template attempts, null text, and `comparison_complete: true` | The template path ran and abstained as expected. This does not reproduce an English-only misroute. |
+| The blank CLI result has an unavailable attempt or an execution error | Keep the exit status, engine ID and sanitized reason. A failed or unavailable attempt is different from an abstention. |
+| The bundled CLI passes, but the desktop or a bot shows only English | Record which executable or tool produced the output. In the desktop, enable template comparisons and start a **new** run; older saved results are not rerun. A separate bot is not verified by the bundled CLI. |
+
+Builds with the new picker have a [separate specific-font field guide](https://github.com/ProhibitedTV/LaserAnalysisAI/blob/66876ccd38d8a6aa80b14aff701da925ff5b410a/docs/field-test/font-subsets.md). Keep stable and candidate results separate.
+
+## 5. Record results
 
 - OS and architecture:
 - Native ZIP filename and SHA-256 verification result:
