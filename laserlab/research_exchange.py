@@ -111,10 +111,18 @@ def _font_exchange(saved: dict[str, Any]) -> dict[str, Any]:
                 return {"status": "reference_metadata_unverified"}
             # An unselected template attempt contradicts the persisted
             # selection, even if the recorded selection was empty.
-            if engine.startswith("codeofreality-template:") and (
-                engine not in versions or attempt.get("engine_version") != versions[engine]
-            ):
+            if not engine.startswith("codeofreality-template:"):
+                continue
+            if engine not in versions or attempt.get("engine_version") != versions[engine]:
                 return {"status": "reference_metadata_unverified"}
+            available, reason, text = (attempt.get(key) for key in ("available", "failure_reason", "text"))
+            if (
+                (available is not None and type(available) is not bool)
+                or (reason is not None and not isinstance(reason, str))
+                or (text is not None and not isinstance(text, str))
+                or (available is True and not reason and "text" not in attempt)
+            ):
+                return {"status": "attempt_metadata_unverified"}
     return {**summarize_font_controls(saved), "selected_references": refs}
 
 

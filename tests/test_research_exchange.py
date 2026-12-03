@@ -166,6 +166,27 @@ class ExchangeTests(unittest.TestCase):
                                  {"status": "reference_metadata_unverified"})
                 self.assertNotIn("PRIVATE", output.getvalue())
 
+    def test_cli_exchange_withholds_counts_for_invalid_saved_template_outcomes(self):
+        oracle = reference_font_identity("oracle")
+        self.run["font_ocr_provenance"] = {
+            "schema_version": 1, "selected_references": [oracle],
+        }
+        for fields in (
+            {"available": True, "text": {"nested": "PRIVATE"}},
+            {"available": True},
+            {"available": "true", "text": "PRIVATE"},
+            {"available": True, "failure_reason": ["PRIVATE"], "text": None},
+        ):
+            with self.subTest(fields=fields):
+                self.run["results"][0]["ocr_attempts"] = [{**oracle, **fields}]
+                self.save()
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+                summary = json.loads(output.getvalue())["document"]
+                self.assertEqual(summary["font_comparison"], {"status": "attempt_metadata_unverified"})
+                self.assertNotIn("PRIVATE", output.getvalue())
+
     def test_hashes_and_one_linked_reference_require_explicit_selection(self):
         reference = {"source": "veilbreak", "record_type": "protocol", "record_id": 7}
         preview = prepare_exchange(self.experiment, include_source_hashes=True, reference=reference)
