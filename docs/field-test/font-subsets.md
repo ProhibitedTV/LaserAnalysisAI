@@ -1,6 +1,6 @@
 # Compare specific CodeOfReality reference fonts
 
-Use this check with a build that includes the font picker from [PR #110](https://github.com/ProhibitedTV/LaserAnalysisAI/pull/110). The stable v0.9.8 release can run the [all-font field check](README.md), but it does not have this picker or accept a comma-separated subset.
+Use this check with a build that includes the font picker from [PR #110](https://github.com/ProhibitedTV/LaserAnalysisAI/pull/110). The v0.9.8 release can run the [all-font field check](README.md), but it does not have this picker or accept a comma-separated subset.
 
 ## Tested candidate
 
