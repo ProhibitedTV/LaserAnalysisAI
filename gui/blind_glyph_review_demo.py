@@ -1,0 +1,197 @@
+"""Standalone desktop practice window for synthetic Blind Glyph Review crops."""
+
+from __future__ import annotations
+
+import sys
+
+from PyQt5.QtCore import QPointF, QRectF, Qt
+from PyQt5.QtGui import QColor, QPainter, QPen
+from PyQt5.QtWidgets import (
+    QApplication, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem,
+    QVBoxLayout, QWidget,
+)
+
+from laserlab.blind_glyph_review import BlindGlyphReview, Response
+from laserlab.blind_glyph_review_demo import _CROPS
+
+
+class SketchCanvas(QWidget):
+    """Draw on a normalized copy of a synthetic crop, never its source bytes."""
+
+    def __init__(self):
+        super().__init__()
+        self.setMinimumSize(280, 220)
+        self.setAccessibleName("Synthetic crop and sketch canvas")
+        self.crop = ()
+        self.strokes = []
+        self._drawing = False
+        self._sample_count = 0
+
+    def set_crop(self, crop):
+        self.crop = crop
+        self.clear_sketch()
+
+    def clear_sketch(self):
+        self.strokes.clear()
+        self._drawing = False
+        self._sample_count = 0
+        self.update()
+
+    def _box(self):
+        size = float(min(self.width(), self.height()) - 12)
+        return QRectF((self.width()-size)/2, (self.height()-size)/2, size, size)
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.LeftButton or not self.crop or not self._box().contains(event.localPos()):
+            return
+        if self._sample_count >= 2048:
+            return
+        self.strokes.append([])
+        self._drawing = True
+        self._add_point(event.localPos())
+
+    def mouseMoveEvent(self, event):
+        if self._drawing and event.buttons() & Qt.LeftButton:
+            self._add_point(event.localPos())
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._drawing = False
+
+    def _add_point(self, point):
+        if self._sample_count >= 2048:
+            return
+        box = self._box()
+        xy = tuple(max(0.0, min(1.0, value)) for value in (
+            (point.x()-box.left())/box.width(), (point.y()-box.top())/box.height(),
+        ))
+        stroke = self.strokes[-1]
+        if not stroke or stroke[-1] != xy:
+            stroke.append(xy)
+            self._sample_count += 1
+            self.update()
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.fillRect(self.rect(), QColor("#18242c"))
+        if not self.crop:
+            return
+        box = self._box()
+        painter.fillRect(box, QColor("#243744"))
+        cell = box.width()/len(self.crop)
+        for y, row in enumerate(self.crop):
+            for x, dot in enumerate(row):
+                if dot == "#":
+                    painter.fillRect(QRectF(box.x()+x*cell, box.y()+y*cell, cell, cell), QColor("#98b4c7"))
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(QColor("#ffbf65"), 4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        for stroke in self.strokes:
+            points = [QPointF(box.x()+x*box.width(), box.y()+y*box.height()) for x, y in stroke]
+            if points:
+                painter.drawPoint(points[0])
+            for previous, current in zip(points, points[1:]):
+                painter.drawLine(previous, current)
+
+
+class BlindGlyphReviewDemo(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Blind Glyph Review: synthetic practice")
+        self.resize(560, 480)
+        self._review = BlindGlyphReview(len(_CROPS), 2)
+        self._images = dict(zip(self._review.trial_ids, _CROPS))
+        self._reviewer = 0
+        self._trial = None
+        layout = QVBoxLayout(self)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        self.begin = QPushButton("Start my review")
+        self.begin.clicked.connect(self._next)
+        layout.addWidget(self.begin)
+        self.canvas = SketchCanvas()
+        layout.addWidget(self.canvas, 1)
+        self.controls = QWidget()
+        choices = QHBoxLayout(self.controls)
+        choices.setContentsMargins(0, 0, 0, 0)
+        self.submit_sketch = QPushButton("Submit sketch")
+        self.nothing = QPushButton("Nothing")
+        self.unsure = QPushButton("Unsure")
+        self.clear = QPushButton("Clear sketch")
+        for button in (self.submit_sketch, self.nothing, self.unsure, self.clear):
+            choices.addWidget(button)
+        self.submit_sketch.clicked.connect(lambda: self._submit("sketch"))
+        self.nothing.clicked.connect(lambda: self._submit("nothing"))
+        self.unsure.clicked.connect(lambda: self._submit("unsure"))
+        self.clear.clicked.connect(self.canvas.clear_sketch)
+        layout.addWidget(self.controls)
+        self.summary = QTableWidget(0, 4)
+        self.summary.setHorizontalHeaderLabels(("Crop", "Sketch", "Nothing", "Unsure"))
+        self.summary.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.summary.setAccessibleName("Aggregate synthetic review counts")
+        self.summary.hide()
+        layout.addWidget(self.summary, 1)
+        self._handoff()
+
+    def _handoff(self):
+        self._trial = None
+        self.canvas.set_crop(())
+        self.canvas.hide()
+        self.controls.hide()
+        self.status.setText(f"Reviewer {self._reviewer+1} of 2: take over when ready. "
+                            "Do the review alone. These are synthetic patterns, not camera footage.")
+        self.begin.show()
+        self.begin.setFocus()
+
+    def _next(self):
+        self.begin.hide()
+        reviewer = self._review.reviewer_ids[self._reviewer]
+        prompt = self._review.next_trial(reviewer)
+        if prompt is None:
+            self._reviewer += 1
+            if self._reviewer == len(self._review.reviewer_ids):
+                self._show_summary()
+            else:
+                self._handoff()
+            return
+        self._trial = prompt.trial_id
+        self.status.setText(f"Crop {prompt.position} of {prompt.total}. Draw what you see, "
+                            "or choose Nothing or Unsure.")
+        self.canvas.set_crop(self._images[self._trial])
+        self.canvas.show()
+        self.controls.show()
+
+    def _submit(self, choice):
+        if self._trial is None:
+            return
+        strokes = tuple(tuple(stroke) for stroke in self.canvas.strokes if stroke) if choice == "sketch" else ()
+        if choice == "sketch" and not strokes:
+            self.status.setText("Draw on the crop before submitting a sketch, or choose Nothing or Unsure.")
+            return
+        self._review.submit(self._review.reviewer_ids[self._reviewer], self._trial, Response(choice, strokes))
+        self._next()
+
+    def _show_summary(self):
+        report = self._review.report()
+        self._trial = None
+        self.canvas.set_crop(())
+        self.canvas.hide()
+        self.controls.hide()
+        self.status.setText("Practice complete. These are counts only; sketch similarity was not tested.")
+        self.summary.setRowCount(report["trial_count"])
+        for index, row in enumerate(report["trials"]):
+            values = (index+1, *(row["choices"][k] for k in ("sketch", "nothing", "unsure")))
+            for col, value in enumerate(values):
+                self.summary.setItem(index, col, QTableWidgetItem(str(value)))
+        self.summary.show()
+
+
+def main():
+    application = QApplication(sys.argv)
+    window = BlindGlyphReviewDemo()
+    window.show()
+    return application.exec_()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
