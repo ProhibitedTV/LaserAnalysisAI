@@ -13,6 +13,7 @@ from unittest.mock import patch
 from laserlab import __version__, app_api
 from laserlab.artifacts import write_json, directory_fingerprint
 from laserlab.cli import main
+from laserlab.font_ocr import reference_font_identity
 from laserlab.manifest import new_manifest, write_manifest
 from laserlab.research_exchange import prepare_exchange, export_exchange, EXCHANGE_VERSION
 from laserlab.stats import evidence_ladder, summarize_results
@@ -76,6 +77,66 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(document["captures"][0]["sampling"]["frame_interval"], 5)
         self.assertIsNone(document["findings"]["candidate_fdr"])
         self.assertEqual(before, directory_fingerprint(files))
+
+    def test_cli_exchange_keeps_reviewed_font_pins_and_counts_without_raw_attempt_data(self):
+        refs = [reference_font_identity(key) for key in ("oracle", "classic")]
+        self.run["font_ocr_provenance"] = {
+            "schema_version": 1, "selected_references": [{**ref, "path": "PRIVATE path"} for ref in refs],
+        }
+        first_laser = next(record for record in self.run["results"]
+                           if record["unblinded_label"] == "laser")
+        first_control = next(record for record in self.run["results"]
+                             if record["unblinded_label"] == "matched_control")
+        first_laser["ocr_attempts"] = [
+            {**refs[0], "available": True, "text": "PRIVATE glyph"},
+            {**refs[1], "available": True, "text": None},
+        ]
+        first_control["ocr_attempts"] = [
+            {**refs[0], "available": False, "failure_reason": "PRIVATE local diagnostic"},
+        ]
+        self.save()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+        preview = json.loads(output.getvalue())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["exchange", "export", "--experiment", str(self.experiment), "--output", str(self.output),
+                                   "--review-token", preview["review_token"], "--acknowledge-privacy"]), 0)
+        encoded = self.output.read_text()
+        exported = json.loads(encoded)
+        self.assertEqual(exported, preview["document"])
+        summary = exported["font_comparison"]
+        self.assertEqual(summary["selected_references"], refs)
+        self.assertEqual(summary["status"], "descriptive")
+        rows = {(row["variant"], row["source_class"]): row for row in summary["rows"]}
+        self.assertEqual(rows["oracle", "empirical_laser"]["possible_match"], 1)
+        self.assertEqual(rows["classic", "empirical_laser"]["abstained"], 1)
+        self.assertEqual(rows["oracle", "declared_matched_control"]["unavailable"], 1)
+        self.assertGreater(rows["classic", "declared_matched_control"]["observations_without_attempt"], 0)
+        self.assertEqual(rows["oracle", "generated_null"]["possible_match"], 0)
+        self.assertNotIn("PRIVATE", encoded)
+        self.assertNotIn("ocr_attempts", encoded)
+        self.assertFalse(exported["privacy"]["source_hashes_included"])
+
+    def test_missing_disabled_and_mismatched_font_provenance_are_distinct(self):
+        def comparison():
+            self.save()
+            return prepare_exchange(self.experiment)["document"]["font_comparison"]
+
+        self.assertEqual(comparison()["status"], "selection_not_recorded")
+        provenance = {"schema_version": 1, "selected_references": []}
+        self.run["font_ocr_provenance"] = provenance
+        self.assertEqual(comparison()["status"], "not_selected")
+        ref = reference_font_identity("oracle")
+        for bad in ([{**ref, "expected_font_sha256": "0" * 64}],
+                    [{**ref, "engine_version": "PRIVATE local build"}], [ref, ref]):
+            provenance["selected_references"] = bad
+            self.assertEqual(comparison(), {"status": "reference_metadata_unverified"})
+        provenance["selected_references"] = [ref]
+        for attempts in ([{**ref, "engine_version": "PRIVATE other matcher"}], [None],
+                         [{"engine_id": ["PRIVATE malformed"]}]):
+            self.run["results"][0]["ocr_attempts"] = attempts
+            self.assertEqual(comparison(), {"status": "reference_metadata_unverified"})
 
     def test_hashes_and_one_linked_reference_require_explicit_selection(self):
         reference = {"source": "veilbreak", "record_type": "protocol", "record_id": 7}

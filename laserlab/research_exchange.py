@@ -9,9 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .branding import BRAND_FONT_VARIANTS
 from .artifacts import sha256_json
 from .capture_inference import STATISTICS_VERSION, sample_class
 from .capture_protocol import LASER_PATTERN_TYPES, SURFACE_TYPES
+from .font_control_summary import summarize_font_controls
+from .font_ocr import reference_font_identity
 from .manifest import DEFAULT_DETECTORS, latest_run_dir
 from .stats import EVIDENCE_THRESHOLDS, current_statistics, evidence_ladder
 from .metric_validity import METRIC_VALIDITY_VERSION
@@ -77,11 +80,46 @@ def _capture(record: dict, alias: str, include_hashes: bool) -> dict[str, Any]:
     return result
 
 
+def _font_exchange(saved: dict[str, Any]) -> dict[str, Any]:
+    """Export only reviewed reference identities and descriptive source-class counts."""
+    provenance = _obj(saved.get("font_ocr_provenance"))
+    if type(provenance.get("schema_version")) is not int or provenance["schema_version"] != 1:
+        return {"status": "selection_not_recorded"}
+    rows = provenance.get("selected_references")
+    if not isinstance(rows, list) or len(rows) > len(BRAND_FONT_VARIANTS):
+        return {"status": "reference_metadata_unverified"}
+    refs = []
+    versions = {}
+    for ref in rows:
+        ref = _obj(ref)
+        variant = ref.get("variant")
+        if not isinstance(variant, str) or variant not in BRAND_FONT_VARIANTS:
+            return {"status": "reference_metadata_unverified"}
+        expected = reference_font_identity(variant)
+        engine = expected["engine_id"]
+        if engine in versions or any(ref.get(key) != value for key, value in expected.items()):
+            return {"status": "reference_metadata_unverified"}
+        refs.append(expected)
+        versions[engine] = expected["engine_version"]
+    if versions:
+        for record in saved.get("results", []):
+            attempts = record.get("ocr_attempts", [])
+            if not isinstance(attempts, list):
+                return {"status": "reference_metadata_unverified"}
+            for attempt in attempts:
+                engine = _obj(attempt).get("engine_id")
+                if not isinstance(engine, str):
+                    return {"status": "reference_metadata_unverified"}
+                if engine in versions and attempt.get("engine_version") != versions[engine]:
+                    return {"status": "reference_metadata_unverified"}
+    return {**summarize_font_controls(saved), "selected_references": refs}
+
+
 def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = False,
                      reference: dict[str, Any] | None = None) -> dict[str, Any]:
     """Read saved explicit-unblind artifacts; return an allow-listed review draft.
 
-    Never read media, source files, sealed maps, OCR text or participant reports.
+    Never open media or sealed maps, or export OCR text or participant reports.
     The internal snapshot and reference choices are not part of the document.
     """
     experiment_dir = Path(experiment_dir).resolve()
@@ -184,6 +222,7 @@ def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = Fals
                                     "sample_observations": _number(metric_validity.get("sample_observations"), 0),
                                     "unscored_sample_observations": _number(metric_validity.get("unscored_sample_observations"), 0)},
         "captures": captures,
+        "font_comparison": _font_exchange(saved),
         "privacy": {"source_hashes_included": include_source_hashes, "media_included": False,
                     "personal_identifiers_included": False, "free_text_included": False},
         "limitations": warnings,
