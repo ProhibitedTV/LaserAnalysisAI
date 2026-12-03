@@ -57,6 +57,24 @@ class ExchangeTests(unittest.TestCase):
         return export_exchange(self.experiment, self.output, expected_snapshot=preview["_snapshot_sha256"],
                                privacy_acknowledged=True, **options)
 
+    def test_cli_preview_ignores_malformed_community_reference_metadata(self):
+        valid = self.manifest["external_dataset_references"][0]
+        for linked, expected in (
+            ([{**valid, "record_type": ["PRIVATE malformed"]}, valid],
+             [{"source": "veilbreak", "record_type": "protocol", "record_id": 7}]),
+            (None, []),
+            ({"record_type": "PRIVATE malformed"}, []),
+        ):
+            with self.subTest(linked=linked):
+                self.manifest["external_dataset_references"] = linked
+                self.save()
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+                self.assertEqual(prepare_exchange(self.experiment)["_reference_choices"], expected)
+                self.assertEqual(json.loads(output.getvalue())["document"]["community_references"], [])
+                self.assertNotIn("PRIVATE", output.getvalue())
+
     def test_default_document_is_allow_listed_and_source_artifacts_are_preserved(self):
         files = list(self.experiment.rglob("*.json"))
         before = directory_fingerprint(files)

@@ -150,9 +150,10 @@ def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = Fals
     # Only IDs from references linked to this experiment can be selected. No
     # provider content, titles, author information or optical metadata is copied.
     choices = []
-    for item in manifest.get("external_dataset_references", []):
+    linked_references = manifest.get("external_dataset_references")
+    for item in linked_references if isinstance(linked_references, list) else []:
         item = _obj(item)
-        if (item.get("source") == "veilbreak" and item.get("record_type") in {"protocol", "experiment"}
+        if (item.get("source") == "veilbreak" and _enum(item.get("record_type"), {"protocol", "experiment"}) is not None
                 and type(item.get("record_id")) is int and item["record_id"] > 0):
             choice = {"source": "veilbreak", "record_type": item["record_type"], "record_id": item["record_id"]}
             if choice not in choices:
