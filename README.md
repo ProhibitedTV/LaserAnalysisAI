@@ -32,7 +32,7 @@ app fails to open, see [Troubleshooting](https://github.com/ProhibitedTV/LaserAn
 before changing system security settings.
 
 **Use the version shown on the release page and in the executable.** This
-source tree is v0.9.8; a development candidate is not an official release.
+source tree is v0.9.9; a development candidate is not an official release.
 [Release history](https://github.com/ProhibitedTV/LaserAnalysisAI/releases)
 is the authoritative list of published downloads.
 
@@ -47,25 +47,23 @@ is the authoritative list of published downloads.
 5. Use **Compare** and **Export** to examine control statistics and save reports.
 
 For experimental CodeOfReality comparisons, open **Help > System Check**,
-verify the seven reference fonts, and enable **Appearance > Compare
-CodeOfReality glyphs (experimental)** before starting a new run. The wordmark
-font menu alone does not enable recognition. The matcher is separate from
-optional English Tesseract and may return no reliable match.
+then choose the desired references under **Appearance > OCR reference fonts…**.
+The wordmark font menu does not enable comparisons, and optional English
+Tesseract remains separate. See the [specific-font field check](docs/field-test/font-subsets.md).
 
-## What's new in v0.9.8
+## What's new in v0.9.9
 
-- Clearer System Check and Review diagnostics distinguish template OCR from
-  Tesseract, including missing references and opt-in state.
-- Template attempts report no language-model setting; incomplete CLI runs
-  are distinguished from valid no-match results.
-- Synthetic calibration reports genuine control rejections, false accepts,
-  and execution failures separately.
-- Native package qualification exercises the actual compiled OCR command on
-  synthetic controls and verifies source identity and archive checksums.
+- Select any subset of the seven reviewed fonts in the desktop picker or CLI.
+- Check local font readiness and record exact reference fingerprints and matcher
+  versions with comparison attempts.
+- After explicitly unblinding a run, compare descriptive font outcomes by source
+  class in **Review > Font comparison summary** or the HTML report.
+- Check the exact executable build identity in desktop System Check or CLI
+  diagnostics. Native checks exercise the font picker and all three font
+  comparison commands with synthetic controls.
 
-These are reliability improvements, not a claim of improved recognition
-accuracy on real laser footage. The original English-only field report
-remains subject to independent reproduction.
+These changes do not establish empirical recognition accuracy or resolve the
+reported installation behavior. See the [draft release notes](docs/releases/v0.9.9-draft-notes.md).
 
 ## LaserLab Dashboard
 
