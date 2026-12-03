@@ -75,6 +75,20 @@ class ExchangeTests(unittest.TestCase):
                 self.assertEqual(json.loads(output.getvalue())["document"]["community_references"], [])
                 self.assertNotIn("PRIVATE", output.getvalue())
 
+    def test_cli_preview_omits_out_of_range_numeric_metadata(self):
+        capture = self.run["results"][0]
+        capture.setdefault("capture_metadata", {}).update(
+            wavelength_nm=10**400, projection_distance_meters=1.5,
+        )
+        self.save()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+        setup = json.loads(output.getvalue())["document"]["captures"][0]["reported_setup"]
+        self.assertIsNone(setup["wavelength_nm"])
+        self.assertEqual(setup["projection_distance_meters"], 1.5)
+        self.assertNotIn(str(10**400), output.getvalue())
+
     def test_default_document_is_allow_listed_and_source_artifacts_are_preserved(self):
         files = list(self.experiment.rglob("*.json"))
         before = directory_fingerprint(files)

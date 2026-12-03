@@ -25,7 +25,14 @@ PROTOCOLS = {"anomaly", "diffraction", "speckle", "ocr"}
 
 
 def _number(value: Any, minimum: float | None = None) -> float | int | None:
-    return value if type(value) in (int, float) and math.isfinite(value) and (minimum is None or value >= minimum) else None
+    if type(value) not in (int, float) or (minimum is not None and value < minimum):
+        return None
+    try:
+        return value if math.isfinite(value) else None
+    except OverflowError:
+        # JSON can store integers beyond finite floating-point range. Treat
+        # such measurements as unknown instead of crashing the whole preview.
+        return None
 
 
 def _enum(value: Any, allowed: set[str]) -> str | None:
