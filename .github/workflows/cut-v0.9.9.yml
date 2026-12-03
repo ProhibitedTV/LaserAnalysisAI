@@ -1,0 +1,112 @@
+name: Cut LaserLab v0.9.9
+
+# Explicit one-shot maintainer release request. No automatic release on normal pushes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/release-requests/v0.9.9.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: laserlab-cut-v0.9.9
+  cancel-in-progress: false
+
+jobs:
+  cut:
+    if: github.repository == 'ProhibitedTV/LaserAnalysisAI'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      actions: write
+      checks: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate explicit request and source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json
+          import tomllib
+          from pathlib import Path
+          from laserlab import __version__
+          request = json.loads(Path(".github/release-requests/v0.9.9.json").read_text())
+          assert request == {
+              "tag": "v0.9.9",
+              "authorization": "explicit-repository-maintainer-request",
+              "publish": True,
+              "independent_field_acceptance_confirmed": False,
+              "platforms": ["windows-x86_64", "linux-x86_64", "macos-x86_64", "macos-arm64"],
+          }
+          assert __version__ == "0.9.9"
+          assert tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"] == __version__
+          assert Path("assets/codeofreality/CodeOfReality-authorized-fonts.tar.xz").is_file()
+          assert Path("docs/CODEOFREALITY_DISTRIBUTION_ATTESTATION.md").is_file()
+          PY
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain=v1 --untracked-files=all)"
+
+      - name: Await and verify the exact merged candidate qualification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.9.9" >/dev/null 2>&1; then
+            echo "::error::v0.9.9 already exists; refusing to move or overwrite it."
+            exit 1
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          source=088960ad1a9e0f4b4182fed46e457c9e6812cffc
+          git merge-base --is-ancestor "$source" "$GITHUB_SHA"
+          diff -u <(printf '%s\n' .github/release-requests/v0.9.9.json .github/workflows/cut-v0.9.9.yml) <(git diff --name-only "$source" "$GITHUB_SHA")
+          run_id=47152157874
+          echo "Candidate run: $run_id"
+          gh run watch "$run_id" --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id" > "$RUNNER_TEMP/candidate.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[]' > "$RUNNER_TEMP/jobs.jsonl"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          temp = Path(os.environ["RUNNER_TEMP"])
+          run = json.loads((temp / "candidate.json").read_text())
+          assert run["head_sha"] == "088960ad1a9e0f4b4182fed46e457c9e6812cffc"
+          assert run["head_branch"] == "main"
+          assert run["event"] == "push"
+          assert run["path"].split("@")[0] == ".github/workflows/release.yml"
+          assert run["status"] == "completed" and run["conclusion"] == "success"
+          jobs = [json.loads(line) for line in (temp / "jobs.jsonl").read_text().splitlines()]
+          required = {
+              "Verify source / Python test suite (3.10)",
+              "Verify source / Python test suite (3.11)",
+              "Build windows-x86_64", "Build linux-x86_64",
+              "Build macos-x86_64", "Build macos-arm64",
+          }
+          passed = {job["name"] for job in jobs if job["status"] == "completed" and job["conclusion"] == "success"}
+          assert required <= passed, required - passed
+          assert not any(job["name"] == "Stage draft GitHub release" and job["conclusion"] != "skipped" for job in jobs)
+          PY
+
+      - name: Pin qualified source and dispatch public release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=v0.9.9
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          # Tag exactly the qualified application source, excluding this release request.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=088960ad1a9e0f4b4182fed46e457c9e6812cffc"
+          # The tagged release workflow reruns CI, all native builds and checksums;
+          # only its successful final job can publish.
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$tag" -f publish=true
+          echo "Dispatched public release qualification for $tag on 088960ad1a9e0f4b4182fed46e457c9e6812cffc"
+          echo "Independent field acceptance remains unconfirmed; no empirical OCR claim."
