@@ -23,7 +23,7 @@ from .blinding import (
 )
 from .controls import generate_synthetic_nulls
 from .detectors import DetectorContext, run_detectors
-from .font_ocr import configured_font_ocr_adapters
+from .font_ocr import configured_font_ocr_adapters, reference_font_identity
 from .manifest import latest_run_dir, load_manifest, upgrade_manifest, write_manifest
 from .preprocessing import apply_profile_variants
 from .protocols import get_protocol_preset
@@ -228,10 +228,7 @@ def run_experiment(
             "attempt_scope": "non_calibration_results",
             "selected_references": [
                 {
-                    "variant": adapter.variant,
-                    "engine_id": adapter.engine_id,
-                    "engine_version": adapter.engine_version(),
-                    "expected_font_sha256": adapter.expected_font_sha256,
+                    **reference_font_identity(adapter.variant),
                     "attempt_count": font_attempts[adapter.engine_id],
                     "available_attempt_count": available_font_attempts[adapter.engine_id],
                 }

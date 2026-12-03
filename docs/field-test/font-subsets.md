@@ -31,4 +31,6 @@ Linux or macOS:
 
 Each command should return `codeofreality-template:oracle` followed by `codeofreality-template:classic`, with no Tesseract attempt. A completed blank test has `available: true`, null `failure_reason`, null language and script, and no text or glyph boxes. The geometric input may match or abstain. Exit 0 means the requested comparisons completed, not that they matched; exit 2 means the selection was invalid or one or more comparisons could not complete. Use `all` by itself, never mixed into the list.
 
+Newer builds include `selected_references` in all three comparison commands. The expected SHA-256 identifies the reviewed font, even if it was unavailable. Check the attempt status separately to learn whether it ran.
+
 If you see English OCR instead, capture the exact executable/version, which command or menu you used, and the sanitized engine IDs or error. Follow the [reporting instructions](README.md#4-record-results) without sending private media or experiment archives. A passing field check verifies the software path, not recognition accuracy on real footage.

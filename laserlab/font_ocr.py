@@ -76,6 +76,18 @@ def configured_font_ocr_adapters() -> list["CodeOfRealityTemplateAdapter"]:
     return [CodeOfRealityTemplateAdapter(name) for name in variants]
 
 
+def reference_font_identity(variant: str) -> dict[str, str]:
+    """Identify the reviewed reference without implying it was installed or used."""
+    if variant not in BRAND_FONT_VARIANTS:
+        raise ValueError("Unknown CodeOfReality variant")
+    return {
+        "variant": variant,
+        "engine_id": f"codeofreality-template:{variant}",
+        "engine_version": TEMPLATE_VERSION,
+        "expected_font_sha256": KNOWN_FONT_SHA256[BRAND_FONT_VARIANTS[variant][1]],
+    }
+
+
 def _normalise_glyph(image: Any) -> Any:
     """Crop nonzero pixels, preserve aspect ratio and letterbox consistently."""
     import cv2

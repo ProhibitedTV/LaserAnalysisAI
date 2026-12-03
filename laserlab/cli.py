@@ -73,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "font-ocr":
             import cv2
-            from .font_ocr import CodeOfRealityTemplateAdapter, resolve_font_variants
+            from .font_ocr import CodeOfRealityTemplateAdapter, reference_font_identity, resolve_font_variants
             from .ocr_adapters import OCRRequest, run_ocr_ensemble
             image = cv2.imread(str(args.image), cv2.IMREAD_COLOR)
             if image is None:
@@ -92,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             results["comparison_complete"] = not incomplete
             results["scientific_accuracy_validated"] = False
+            results["selected_references"] = [reference_font_identity(variant) for variant in variants]
             print(json.dumps(results, indent=2, allow_nan=False))
             return 2 if incomplete else 0
         if args.command == "exchange":

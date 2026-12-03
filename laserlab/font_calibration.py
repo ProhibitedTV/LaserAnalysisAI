@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from .branding import brand_font_path
-from .font_ocr import CodeOfRealityTemplateAdapter, TEMPLATE_VERSION, reference_alphabet, resolve_font_variants
+from .font_ocr import CodeOfRealityTemplateAdapter, TEMPLATE_VERSION, reference_alphabet, reference_font_identity, resolve_font_variants
 from .ocr_adapters import OCRRequest
 
 
@@ -137,6 +137,7 @@ def calibrate_reference_fonts(variant: str = "all") -> dict[str, Any]:
         "template_version": TEMPLATE_VERSION,
         "reference_sizes_px": list(CALIBRATION_SIZES),
         "variant_count": len(records),
+        "selected_references": [reference_font_identity(name) for name in variants],
         "evaluated_variants": sum(item["status"] == "evaluated" for item in records),
         "totals": totals,
         "variants": records,

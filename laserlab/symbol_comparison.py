@@ -15,6 +15,7 @@ from .font_ocr import (
     CodeOfRealityTemplateAdapter,
     _normalise_glyph,
     _source_mask,
+    reference_font_identity,
     resolve_font_variants,
 )
 from .ocr_adapters import OCRRequest, TesseractAdapter
@@ -196,6 +197,7 @@ def compare_reported_and_laser_symbols(
             "reported_symbol": "user_supplied_reported_symbol_crop",
         },
         "font_reference_model": TEMPLATE_VERSION,
+        "selected_references": [reference_font_identity(name) for name in variants],
         "comparison": raw_visual,
         # Preserve the original single-control JSON contract for existing users.
         "laser_control": (
