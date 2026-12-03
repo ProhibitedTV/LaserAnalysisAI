@@ -43,7 +43,14 @@ def run_demo(reviewer_count: int, *, read_private: Callable[[str], str], output:
             print(f"Crop {prompt.position}/{prompt.total}", file=output)
             print("\n".join(images[prompt.trial_id]), file=output, flush=True)
             while True:
-                raw = read_private("Enter nothing, unsure, or sketch JSON: ")
+                raw = read_private("Enter nothing, unsure, sketch JSON, or ? for help: ")
+                if raw.strip() == "?":
+                    print("Nothing = no visible mark; unsure = not confident enough to choose. "
+                          "For a sketch, enter one list of strokes, each a list of [x,y] points. "
+                          "Use 0 to 1 from left to right and top to bottom. "
+                          "Example format: sketch [[[x1,y1],[x2,y2]]]; replace x and y with numbers. "
+                          "Help does not submit an answer.", file=output, flush=True)
+                    continue
                 try:
                     response = _response(raw)
                 except (ValueError, RecursionError):
