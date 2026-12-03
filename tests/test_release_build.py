@@ -92,6 +92,13 @@ class ReleaseBuildTests(unittest.TestCase):
             embedded = Path(command[command.index("--add-data") + 1].rsplit(os.pathsep, 1)[0])
             self.assertNotEqual(embedded, self.root / "sample_media")
             self.assertEqual({path.name for path in embedded.iterdir()}, set(release.BUNDLED_METADATA) | {"public.mp4"})
+            identity_entry = next(entry for entry in command if release.BUILD_IDENTITY_RESOURCE in entry)
+            identity_file, destination = identity_entry.rsplit(os.pathsep, 1)
+            self.assertEqual(destination, ".")
+            self.assertEqual(json.loads(Path(identity_file).read_text()), {
+                key: info[key] for key in ("version", "source_revision", "target", "build_channel")
+            })
+        self.assertEqual(self.smoke.call_args.kwargs["build_identity"]["source_revision"], self.revision)
 
     def test_explicitly_authorized_fonts_are_embedded_in_both_products_and_archive(self):
         from laserlab.branding import BRAND_FONT_VARIANTS
@@ -119,7 +126,7 @@ class ReleaseBuildTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256((bundle / "fonts" / name).read_bytes()).hexdigest(), digest)
         for command in self.commands:
             entries = [command[index + 1] for index, arg in enumerate(command) if arg == "--add-data"]
-            self.assertEqual(len(entries), 2)
+            self.assertEqual(len(entries), 3)
             staged_fonts, target = entries[1].rsplit(os.pathsep, 1)
             self.assertEqual(target, "fonts")
             self.assertEqual(

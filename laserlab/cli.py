@@ -433,6 +433,9 @@ def _print_diagnostics(record: dict[str, object]) -> None:
     fixtures = record.get("fixtures", {}) if isinstance(record.get("fixtures"), dict) else {}
     print(f"LaserLab {record.get('laserlab_version', 'unknown')}")
     print(f"Python {runtime.get('python_version', 'unknown')} / packaged={bool(runtime.get('frozen'))}")
+    build = runtime.get("build_identity")
+    if build:
+        print(f"build: {build['build_channel']} / {build['target']} / source {build['source_revision']}")
     for name in ("numpy", "opencv", "PyQt5", "pytesseract"):
         item = dependencies.get(name, {}) if isinstance(dependencies.get(name), dict) else {}
         version = f" {item.get('version')}" if item.get("version") else ""

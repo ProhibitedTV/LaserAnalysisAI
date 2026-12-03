@@ -30,6 +30,7 @@ if str(ROOT) not in sys.path:
 from laserlab import __version__  # noqa: E402
 from laserlab.fixtures import FIXTURE_CATALOG, validate_fixture_catalog  # noqa: E402
 from laserlab.branding import BRAND_FONT_VARIANTS  # noqa: E402
+from laserlab.diagnostics import BUILD_IDENTITY_RESOURCE  # noqa: E402
 
 BUNDLED_METADATA = ("fixture_manifest.json", "ATTRIBUTION.md", "optical_benchmark_reference.json",
                     "optical_benchmark_observations.json")
@@ -234,6 +235,7 @@ def _pyinstaller_command(
     *,
     media_dir: Path | None = None,
     fonts_dir: Path | None = None,
+    identity_file: Path | None = None,
 ) -> list[str]:
     command = [
         sys.executable,
@@ -261,6 +263,8 @@ def _pyinstaller_command(
     ]
     if fonts_dir is not None:
         command.extend(["--add-data", f"{fonts_dir}{os.pathsep}fonts"])
+    if identity_file is not None:
+        command.extend(["--add-data", f"{identity_file}{os.pathsep}."])
     if windowed:
         command.append("--windowed")
     command.append(str(ROOT / launcher))
@@ -382,7 +386,10 @@ def _smoke_template_execution(cli_product: Path, cwd: Path) -> None:
         raise RuntimeError("Packaged font OCR did not reject a subset that mixes 'all' with a font")
 
 
-def _smoke(gui_product: Path, cli_product: Path, *, fonts_included: bool = False) -> None:
+def _smoke(
+    gui_product: Path, cli_product: Path, *, fonts_included: bool = False,
+    build_identity: dict[str, object] | None = None,
+) -> None:
     gui_executable = gui_product
     if gui_product.suffix == ".app":
         gui_executable = gui_product / "Contents" / "MacOS" / "LaserLab"
@@ -437,6 +444,8 @@ def _smoke(gui_product: Path, cli_product: Path, *, fonts_included: bool = False
             text=True,
         )
         record = json.loads(diagnostics.stdout)
+        if build_identity is not None and record.get("runtime", {}).get("build_identity") != build_identity:
+            raise RuntimeError("Packaged CLI diagnostics omitted or misreported the embedded build identity")
         if fonts_included:
             _assert_packaged_codeofreality_diagnostics(record)
             _smoke_template_execution(cli_product, unrelated_cwd)
@@ -492,16 +501,22 @@ def build_release(output_dir: Path, target: str, *, release_tag: str | None = No
     spec_dir.mkdir(parents=True)
     media_dir = _stage_resources(build_root)
     fonts_dir = _stage_authorized_fonts(build_root)
+    build_identity = {key: context[key] for key in ("version", "source_revision", "build_channel")}
+    build_identity["target"] = target
+    identity_file = build_root / BUILD_IDENTITY_RESOURCE
+    identity_file.write_text(json.dumps(build_identity, sort_keys=True) + "\n", encoding="utf-8")
 
-    _run(_pyinstaller_command("laserlab_launcher.py", "LaserLab", dist_dir, work_dir / "gui", spec_dir, True, media_dir=media_dir, fonts_dir=fonts_dir))
-    _run(_pyinstaller_command("laserlab_cli_launcher.py", "LaserLabCLI", dist_dir, work_dir / "cli", spec_dir, False, media_dir=media_dir, fonts_dir=fonts_dir))
+    _run(_pyinstaller_command("laserlab_launcher.py", "LaserLab", dist_dir, work_dir / "gui", spec_dir, True,
+                              media_dir=media_dir, fonts_dir=fonts_dir, identity_file=identity_file))
+    _run(_pyinstaller_command("laserlab_cli_launcher.py", "LaserLabCLI", dist_dir, work_dir / "cli", spec_dir, False,
+                              media_dir=media_dir, fonts_dir=fonts_dir, identity_file=identity_file))
 
     gui_product = _gui_product(dist_dir)
     cli_product = dist_dir / executable_name("LaserLabCLI")
     for product in (gui_product, cli_product):
         if not product.exists():
             raise FileNotFoundError(f"PyInstaller product missing: {product}")
-    _smoke(gui_product, cli_product, fonts_included=fonts_dir is not None)
+    _smoke(gui_product, cli_product, fonts_included=fonts_dir is not None, build_identity=build_identity)
     _assert_source_unchanged(context)
 
     bundle_dir.mkdir()
