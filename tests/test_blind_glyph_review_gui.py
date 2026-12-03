@@ -45,7 +45,24 @@ class BlindGlyphReviewGUITests(unittest.TestCase):
         totals = [sum(int(window.summary.item(row, col).text()) for row in range(3))
                   for col in range(1, 4)]
         self.assertEqual(totals, [1, 4, 1])
-        self.assertIn("sketch similarity was not tested", window.status.text())
+        self.assertIn("does not identify symbols", window.status.text())
+        self.assertEqual([window.summary.item(row, 5).text() for row in range(3)],
+                         ["Not measured"] * 3)
+
+    def test_real_canvas_gestures_report_overlap_only_after_both_reviews(self):
+        window = BlindGlyphReviewDemo()
+        window.show()
+        self.addCleanup(window.close)
+        for _ in range(2):
+            QTest.mouseClick(window.begin, Qt.LeftButton)
+            for _ in range(3):
+                self.assertTrue(window.summary.isHidden())
+                center = QPoint(window.canvas.width() // 2, window.canvas.height() // 2)
+                QTest.mouseClick(window.canvas, Qt.LeftButton, pos=center)
+                QTest.mouseClick(window.submit_sketch, Qt.LeftButton)
+        self.assertFalse(window.summary.isHidden())
+        self.assertEqual([window.summary.item(row, 4).text() for row in range(3)], ["1"] * 3)
+        self.assertEqual([window.summary.item(row, 5).text() for row in range(3)], ["100.0%"] * 3)
 
 
 if __name__ == "__main__":

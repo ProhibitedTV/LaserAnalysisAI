@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
+from itertools import combinations
 from math import isfinite
 from secrets import SystemRandom, token_hex
 from typing import Literal
@@ -15,6 +16,8 @@ _CHOICES = ("sketch", "nothing", "unsure")
 _MAX_TRIALS = 256
 _MAX_REVIEWERS = 12
 _MAX_POINTS = 2048
+_SKETCH_GRID = 64
+_SKETCH_METHOD = "crop-position-stroke-mask-iou-v1"
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,23 @@ class Response:
                     for c in point
                 ):
                     raise ValueError("Use finite normalized crop coordinates from 0 to 1.")
+
+
+def _stroke_mask(response: Response) -> int:
+    """Rasterize on the shared crop grid without translating or aligning strokes."""
+    from PIL import Image, ImageDraw
+
+    image = Image.new("1", (_SKETCH_GRID, _SKETCH_GRID))
+    draw = ImageDraw.Draw(image)
+    edge = _SKETCH_GRID - 1
+    for stroke in response.strokes:
+        points = [(round(x * edge), round(y * edge)) for x, y in stroke]
+        for first, second in zip(points, points[1:]):
+            # Canonicalize direction so a reversed stroke scores identically.
+            draw.line(sorted((first, second)), fill=1, width=3)
+        for x, y in points:
+            draw.ellipse((x - 1, y - 1, x + 1, y + 1), fill=1)
+    return int.from_bytes(image.tobytes(), "big")
 
 
 class BlindGlyphReview:
@@ -103,11 +123,24 @@ class BlindGlyphReview:
             raise ValueError("All assigned responses are required before showing a comparison.")
         rows = []
         for trial_id in self.trial_ids:
-            choices = Counter(self._responses[r][trial_id].choice for r in self.reviewer_ids)
-            rows.append({"trial_id": trial_id, "choices": {c: choices[c] for c in _CHOICES}})
+            responses = [self._responses[r][trial_id] for r in self.reviewer_ids]
+            choices = Counter(response.choice for response in responses)
+            masks = [_stroke_mask(r) for r in responses if r.choice == "sketch"]
+            scores = [(a & b).bit_count() / (a | b).bit_count() for a, b in combinations(masks, 2)]
+            rows.append({
+                "trial_id": trial_id,
+                "choices": {c: choices[c] for c in _CHOICES},
+                "sketch_pair_count": len(scores),
+                "mean_sketch_overlap_iou": sum(scores) / len(scores) if scores else None,
+            })
         return {
             "trial_count": len(self.trial_ids),
             "reviewers_per_trial": len(self.reviewer_ids),
             "trials": rows,
-            "interpretation": "Descriptive response counts only; sketch similarity was not tested.",
+            "sketch_overlap_method": _SKETCH_METHOD,
+            "interpretation": (
+                "Descriptive counts and positional overlap of submitted sketch pairs on the synthetic crop grid. "
+                "Nothing and Unsure are not sketches. Reviewers can trace the same visible marks; similarity "
+                "does not establish symbol identity, independence, or significance."
+            ),
         }

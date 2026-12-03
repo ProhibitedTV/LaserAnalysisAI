@@ -97,7 +97,7 @@ class BlindGlyphReviewDemo(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Blind Glyph Review: synthetic practice")
-        self.resize(560, 480)
+        self.resize(680, 500)
         self._review = BlindGlyphReview(len(_CROPS), 2)
         self._images = dict(zip(self._review.trial_ids, _CROPS))
         self._reviewer = 0
@@ -125,8 +125,8 @@ class BlindGlyphReviewDemo(QWidget):
         self.unsure.clicked.connect(lambda: self._submit("unsure"))
         self.clear.clicked.connect(self.canvas.clear_sketch)
         layout.addWidget(self.controls)
-        self.summary = QTableWidget(0, 4)
-        self.summary.setHorizontalHeaderLabels(("Crop", "Sketch", "Nothing", "Unsure"))
+        self.summary = QTableWidget(0, 6)
+        self.summary.setHorizontalHeaderLabels(("Crop", "Sketch", "Nothing", "Unsure", "Sketch pairs", "Mean overlap"))
         self.summary.setEditTriggers(QTableWidget.NoEditTriggers)
         self.summary.setAccessibleName("Aggregate synthetic review counts")
         self.summary.hide()
@@ -177,12 +177,16 @@ class BlindGlyphReviewDemo(QWidget):
         self.canvas.set_crop(())
         self.canvas.hide()
         self.controls.hide()
-        self.status.setText("Practice complete. These are counts only; sketch similarity was not tested.")
+        self.status.setText("Practice complete. Overlap compares where sketch marks were drawn; "
+                            "it does not identify symbols or establish significance.")
         self.summary.setRowCount(report["trial_count"])
         for index, row in enumerate(report["trials"]):
-            values = (index+1, *(row["choices"][k] for k in ("sketch", "nothing", "unsure")))
+            overlap = row["mean_sketch_overlap_iou"]
+            values = (index+1, *(row["choices"][k] for k in ("sketch", "nothing", "unsure")),
+                      row["sketch_pair_count"], "Not measured" if overlap is None else f"{overlap:.1%}")
             for col, value in enumerate(values):
                 self.summary.setItem(index, col, QTableWidgetItem(str(value)))
+        self.summary.resizeColumnsToContents()
         self.summary.show()
 
 

@@ -44,6 +44,25 @@ class BlindGlyphReviewTests(unittest.TestCase):
         self.assertNotIn(self.beta, serialized)
         self.assertNotIn("0.7", serialized)
 
+    def test_pairwise_overlap_counts_only_sketches_and_preserves_position(self):
+        trial1, trial2, trial3 = self.review.trial_ids
+        left = ((0.1, 0.2), (0.2, 0.4))
+        right = ((0.8, 0.2), (0.9, 0.4))
+        answers = {
+            self.alfa: {trial1: Response("sketch", (left,)), trial2: Response("sketch", (left,)),
+                        trial3: Response("nothing")},
+            self.beta: {trial1: Response("sketch", (left[::-1],)), trial2: Response("sketch", (right,)),
+                        trial3: Response("sketch", (right,))},
+        }
+        for reviewer in self.review.reviewer_ids:
+            while (prompt := self.review.next_trial(reviewer)) is not None:
+                self.review.submit(reviewer, prompt.trial_id, answers[reviewer][prompt.trial_id])
+        report = self.review.report()
+        rows = report["trials"]
+        self.assertEqual(report["sketch_overlap_method"], "crop-position-stroke-mask-iou-v1")
+        self.assertEqual([row["sketch_pair_count"] for row in rows], [1, 1, 0])
+        self.assertEqual([row["mean_sketch_overlap_iou"] for row in rows], [1.0, 0.0, None])
+
     def test_malformed_response_coordinates_are_rejected(self):
         for invalid in (float("nan"), 1.01, -0.1, True):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
