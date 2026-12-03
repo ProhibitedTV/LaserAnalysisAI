@@ -2,11 +2,12 @@ import os
 import unittest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-from PyQt5.QtCore import QPoint, Qt
+from PyQt5.QtCore import QEvent, QPoint, QPointF, Qt
+from PyQt5.QtGui import QColor, QMouseEvent
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication
 
-from gui.blind_glyph_review_demo import BlindGlyphReviewDemo
+from gui.blind_glyph_review_demo import BlindGlyphReviewDemo, SketchCanvas
 
 
 class BlindGlyphReviewGUITests(unittest.TestCase):
@@ -63,6 +64,40 @@ class BlindGlyphReviewGUITests(unittest.TestCase):
         self.assertFalse(window.summary.isHidden())
         self.assertEqual([window.summary.item(row, 4).text() for row in range(3)], ["1"] * 3)
         self.assertEqual([window.summary.item(row, 5).text() for row in range(3)], ["100.0%"] * 3)
+
+    def test_rectangular_crop_preserves_pixels_and_rejects_letterbox_drags(self):
+        canvas = SketchCanvas()
+        canvas.resize(360, 260)
+        canvas.set_crop(("......#", ".......", "......."))
+        canvas.show()
+        self.addCleanup(canvas.close)
+        box = canvas._box()
+        self.assertAlmostEqual(box.width() / box.height(), 7 / 3)
+        cell = box.width() / 7
+        image = canvas.grab().toImage()
+        far_dot = QPoint(int(box.left() + 6.5 * cell), int(box.top() + 0.5 * cell))
+        self.assertEqual(image.pixelColor(far_dot), QColor("#98b4c7"))
+        margin = QPoint(int(box.center().x()), int(box.top()) - 3)
+        self.assertEqual(image.pixelColor(margin), QColor("#18242c"))
+        QTest.mouseClick(canvas, Qt.LeftButton, pos=margin)
+        self.assertEqual(canvas.strokes, [])
+
+        near_edge = QPoint(int(box.center().x()), int(box.top()) + 1)
+        QTest.mousePress(canvas, Qt.LeftButton, pos=near_edge)
+        for point in (margin, QPoint(int(box.center().x()), int(box.center().y()))):
+            event = QMouseEvent(QEvent.MouseMove, QPointF(point), Qt.NoButton, Qt.LeftButton, Qt.NoModifier)
+            QApplication.sendEvent(canvas, event)
+        QTest.mouseRelease(canvas, Qt.LeftButton, pos=near_edge)
+        self.assertEqual(len(canvas.strokes), 1)
+        self.assertEqual(len(canvas.strokes[0]), 1)
+        self.assertAlmostEqual(canvas.strokes[0][0][1], 0.0, delta=2 / box.height())
+        # The stroke cap does not leak into the letterbox immediately adjacent to it.
+        self.assertEqual(canvas.grab().toImage().pixelColor(near_edge.x(), int(box.top()) - 1),
+                         QColor("#18242c"))
+        canvas.set_crop(("...", "...", "...", "...", "...", "...", "#.."))
+        box = canvas._box()
+        self.assertAlmostEqual(box.width() / box.height(), 3 / 7)
+        self.assertEqual(canvas.strokes, [])
 
 
 if __name__ == "__main__":

@@ -38,8 +38,12 @@ class SketchCanvas(QWidget):
         self.update()
 
     def _box(self):
-        size = float(min(self.width(), self.height()) - 12)
-        return QRectF((self.width()-size)/2, (self.height()-size)/2, size, size)
+        if not self.crop:
+            return QRectF()
+        rows, cols = len(self.crop), len(self.crop[0])
+        cell = min((self.width() - 12) / cols, (self.height() - 12) / rows)
+        width, height = cols * cell, rows * cell
+        return QRectF((self.width() - width) / 2, (self.height() - height) / 2, width, height)
 
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton or not self.crop or not self._box().contains(event.localPos()):
@@ -52,6 +56,10 @@ class SketchCanvas(QWidget):
 
     def mouseMoveEvent(self, event):
         if self._drawing and event.buttons() & Qt.LeftButton:
+            if not self._box().contains(event.localPos()):
+                # Do not turn a margin drag into marks along the crop border.
+                self._drawing = False
+                return
             self._add_point(event.localPos())
 
     def mouseReleaseEvent(self, event):
@@ -78,11 +86,12 @@ class SketchCanvas(QWidget):
             return
         box = self._box()
         painter.fillRect(box, QColor("#243744"))
-        cell = box.width()/len(self.crop)
+        cell = box.width() / len(self.crop[0])
         for y, row in enumerate(self.crop):
             for x, dot in enumerate(row):
                 if dot == "#":
                     painter.fillRect(QRectF(box.x()+x*cell, box.y()+y*cell, cell, cell), QColor("#98b4c7"))
+        painter.setClipRect(box)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(QPen(QColor("#ffbf65"), 4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         for stroke in self.strokes:
