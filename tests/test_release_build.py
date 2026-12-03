@@ -397,6 +397,18 @@ class PackagedTemplateExecutionTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, f"{command}.*selected reference identities"):
                         qualify(record)
 
+    def test_desktop_qualification_rejects_unsealed_or_misidentified_saved_selection(self):
+        variants = ("oracle", "symbols-outline")
+        record = {
+            "selected_variants": list(variants), "selected_references": self.references(variants),
+            "sealed": True, "blank_abstained": True,
+        }
+        release._assert_packaged_desktop_font_subset(record)
+        with self.assertRaisesRegex(RuntimeError, "sealed font-subset"):
+            release._assert_packaged_desktop_font_subset({**record, "sealed": False})
+        with self.assertRaisesRegex(RuntimeError, "GUI.*reference identities"):
+            release._assert_packaged_desktop_font_subset({**record, "selected_references": record["selected_references"][::-1]})
+
     def test_native_symbol_comparison_keeps_unavailable_controls_separate_from_ties(self):
         rows = []
         for variant in ("oracle", "classic"):

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from laserlab import app_api
+from laserlab.artifacts import load_json
 from laserlab.font_ocr import FONT_OCR_ENV
 
 SMOKE_VARIANTS = ("oracle", "symbols-outline")
@@ -60,13 +62,20 @@ def smoke_desktop_font_subset() -> dict[str, object]:
                 raise RuntimeError("The synthetic blank fixture could not be written")
             app_api.create_experiment(experiment)
             app_api.add_capture(experiment, capture, "image-set", "laser", max_frames=1)
-            result = app_api.run_analysis(experiment, control_generation="none")
+            app_api.run_analysis(experiment, control_generation="none")
+            report = app_api.load_latest_report(experiment)
+            result = load_json(Path(report["local_paths"]["results_json"]))
 
-        selected = result["font_ocr_provenance"]["selected_references"]
+        provenance = result["font_ocr_provenance"]
+        if (provenance != report["font_ocr_provenance"]
+                or provenance["attempt_scope"] != "non_calibration_results"):
+            raise RuntimeError("The native report and saved results disagree on font provenance")
+        selected = provenance["selected_references"]
         if (tuple(ref["variant"] for ref in selected) != SMOKE_VARIANTS
                 or not result["results"] or result["review_state"]["unblinded"] is not False):
             raise RuntimeError("The native analysis did not preserve the sealed font selection")
         expected = {f"codeofreality-template:{variant}" for variant in SMOKE_VARIANTS}
+        counted = Counter()
         for record in result["results"]:
             attempts = [a for a in record["ocr_attempts"] if a["engine_id"].startswith("codeofreality-template:")]
             if {a["engine_id"] for a in attempts} != expected or any(
@@ -75,7 +84,17 @@ def smoke_desktop_font_subset() -> dict[str, object]:
                 for a in attempts
             ):
                 raise RuntimeError("The native blank fixture did not produce valid selected-font abstentions")
-        return {"selected_variants": list(SMOKE_VARIANTS), "sealed": True, "blank_abstained": True}
+            counted.update(a["engine_id"] for a in attempts)
+        for ref in selected:
+            if ref["attempt_count"] != ref["available_attempt_count"] or ref["attempt_count"] != counted[ref["engine_id"]]:
+                raise RuntimeError("The native font provenance did not count the saved attempts")
+        keys = ("variant", "engine_id", "engine_version", "expected_font_sha256")
+        return {
+            "selected_variants": list(SMOKE_VARIANTS),
+            "selected_references": [{key: ref[key] for key in keys} for ref in selected],
+            "sealed": True,
+            "blank_abstained": True,
+        }
     finally:
         if window is not None:
             window.close()

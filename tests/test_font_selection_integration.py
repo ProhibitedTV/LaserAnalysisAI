@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import cv2
@@ -16,12 +18,13 @@ from gui.lab_dashboard import LabDashboardWindow
 from gui.font_subset_smoke import smoke_desktop_font_subset
 from laserlab import app_api
 from laserlab import pipeline
-from laserlab.artifacts import load_json
+from laserlab.artifacts import load_json, write_json
 from laserlab.branding import BRAND_FONT_VARIANTS, KNOWN_FONT_SHA256, install_font_archive
-from laserlab.font_ocr import FONT_OCR_ENV, TEMPLATE_VERSION
+from laserlab.font_ocr import FONT_OCR_ENV, TEMPLATE_VERSION, reference_font_identity
 
 
-def test_native_smoke_uses_the_real_picker_and_restores_prior_preference(tmp_path, monkeypatch):
+@pytest.mark.parametrize("persisted_mismatch", [False, True])
+def test_native_smoke_uses_the_real_picker_and_restores_prior_preference(tmp_path, monkeypatch, persisted_mismatch):
     app = QApplication.instance() or QApplication([])
     root = Path(__file__).resolve().parents[1]
     monkeypatch.setattr("laserlab.branding.get_state_dir", lambda: tmp_path)
@@ -29,9 +32,30 @@ def test_native_smoke_uses_the_real_picker_and_restores_prior_preference(tmp_pat
     monkeypatch.delenv("LASERLAB_BRAND_FONT_PATH", raising=False)
     install_font_archive(root / "assets/codeofreality/CodeOfReality-authorized-fonts.tar.xz",
                          destination_dir=tmp_path / "fonts")
+    if persisted_mismatch:
+        run_analysis = app_api.run_analysis
+
+        def corrupt_saved_provenance(experiment, **kwargs):
+            result = run_analysis(experiment, **kwargs)
+            report = app_api.load_latest_report(experiment)
+            path = Path(report["local_paths"]["results_json"])
+            saved = load_json(path)
+            saved["font_ocr_provenance"]["selected_references"][0]["attempt_count"] = 0
+            write_json(path, saved)
+            return result  # The in-memory result remains correct.
+
+        monkeypatch.setattr(app_api, "run_analysis", corrupt_saved_provenance)
     with patch("laserlab.detectors._TESSERACT_ADAPTER.availability", return_value=(False, "not installed")):
-        result = smoke_desktop_font_subset()
-    assert result == {"selected_variants": ["oracle", "symbols-outline"], "sealed": True, "blank_abstained": True}
+        if persisted_mismatch:
+            with pytest.raises(RuntimeError, match="saved results disagree"):
+                smoke_desktop_font_subset()
+        else:
+            assert smoke_desktop_font_subset() == {
+                "selected_variants": ["oracle", "symbols-outline"],
+                "selected_references": [reference_font_identity(key) for key in ("oracle", "symbols-outline")],
+                "sealed": True,
+                "blank_abstained": True,
+            }
     assert os.environ[FONT_OCR_ENV] == "classic"
     app.processEvents()
 

@@ -336,6 +336,14 @@ def _assert_packaged_selected_references(
         raise RuntimeError(f"Packaged {command} omitted or misreported the reviewed selected reference identities")
 
 
+def _assert_packaged_desktop_font_subset(record: object) -> None:
+    variants = ("oracle", "symbols-outline")
+    if (not isinstance(record, dict) or record.get("selected_variants") != list(variants)
+            or record.get("sealed") is not True or record.get("blank_abstained") is not True):
+        raise RuntimeError("Packaged GUI did not complete its sealed font-subset analysis")
+    _assert_packaged_selected_references(record, variants, command="GUI")
+
+
 def _assert_packaged_template_attempts(
     record: dict[str, object], *, blank: bool, variants: tuple[str, ...] = tuple(BRAND_FONT_VARIANTS)
 ) -> None:
@@ -530,10 +538,7 @@ def _smoke(
                 # Only build identity and font/Qt facts; no experiment data.
                 raise RuntimeError("Packaged GUI font smoke failed: " + json.dumps(font_report, sort_keys=True))
             _assert_packaged_build_identity(font_report.get("build_identity"), build_identity, product="GUI")
-            if font_report.get("desktop_font_subset") != {
-                "selected_variants": ["oracle", "symbols-outline"], "sealed": True, "blank_abstained": True,
-            }:
-                raise RuntimeError("Packaged GUI did not complete its sealed font-subset analysis")
+            _assert_packaged_desktop_font_subset(font_report.get("desktop_font_subset"))
             checked = subprocess.run(
                 [str(cli_product), "font-verify", "--require-all"],
                 cwd=unrelated_cwd, check=True, timeout=120,
