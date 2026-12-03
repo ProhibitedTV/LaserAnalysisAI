@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import sys
 
-from PyQt5.QtCore import QPointF, QRectF, Qt
-from PyQt5.QtGui import QColor, QPainter, QPen
+from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt5.QtGui import QColor, QKeySequence, QPainter, QPen
 from PyQt5.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem,
     QVBoxLayout, QWidget,
@@ -17,6 +17,8 @@ from laserlab.blind_glyph_review_demo import _CROPS
 
 class SketchCanvas(QWidget):
     """Draw on a normalized copy of a synthetic crop, never its source bytes."""
+
+    sketch_changed = pyqtSignal(bool)
 
     def __init__(self):
         super().__init__()
@@ -35,6 +37,15 @@ class SketchCanvas(QWidget):
         self.strokes.clear()
         self._drawing = False
         self._sample_count = 0
+        self.sketch_changed.emit(False)
+        self.update()
+
+    def undo_stroke(self):
+        if not self.strokes:
+            return
+        self._sample_count -= len(self.strokes.pop())
+        self._drawing = False
+        self.sketch_changed.emit(bool(self.strokes))
         self.update()
 
     def _box(self):
@@ -77,6 +88,8 @@ class SketchCanvas(QWidget):
         if not stroke or stroke[-1] != xy:
             stroke.append(xy)
             self._sample_count += 1
+            if self._sample_count == 1:
+                self.sketch_changed.emit(True)
             self.update()
 
     def paintEvent(self, _event):
@@ -126,13 +139,20 @@ class BlindGlyphReviewDemo(QWidget):
         self.submit_sketch = QPushButton("Submit sketch")
         self.nothing = QPushButton("Nothing")
         self.unsure = QPushButton("Unsure")
+        self.undo = QPushButton("Undo stroke")
+        undo_key = QKeySequence(QKeySequence.Undo)
+        self.undo.setShortcut(undo_key)
+        self.undo.setToolTip(f"Remove the last stroke ({undo_key.toString(QKeySequence.NativeText)}).")
         self.clear = QPushButton("Clear sketch")
-        for button in (self.submit_sketch, self.nothing, self.unsure, self.clear):
+        for button in (self.submit_sketch, self.nothing, self.unsure, self.undo, self.clear):
             choices.addWidget(button)
         self.submit_sketch.clicked.connect(lambda: self._submit("sketch"))
         self.nothing.clicked.connect(lambda: self._submit("nothing"))
         self.unsure.clicked.connect(lambda: self._submit("unsure"))
+        self.undo.clicked.connect(self.canvas.undo_stroke)
         self.clear.clicked.connect(self.canvas.clear_sketch)
+        self.canvas.sketch_changed.connect(self.undo.setEnabled)
+        self.canvas.sketch_changed.connect(self.clear.setEnabled)
         layout.addWidget(self.controls)
         self.summary = QTableWidget(0, 6)
         self.summary.setHorizontalHeaderLabels(("Crop", "Sketch", "Nothing", "Unsure", "Sketch pairs", "Mean overlap"))

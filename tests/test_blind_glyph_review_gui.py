@@ -99,6 +99,45 @@ class BlindGlyphReviewGUITests(unittest.TestCase):
         self.assertAlmostEqual(box.width() / box.height(), 3 / 7)
         self.assertEqual(canvas.strokes, [])
 
+    def test_undo_affects_only_current_sketch_and_is_disabled_after_submission(self):
+        window = BlindGlyphReviewDemo()
+        window.show()
+        self.addCleanup(window.close)
+        QTest.mouseClick(window.begin, Qt.LeftButton)
+        self.assertFalse(window.undo.isEnabled())
+        self.assertFalse(window.clear.isEnabled())
+
+        box = window.canvas._box()
+        first = QPoint(int(box.center().x()), int(box.center().y()))
+        second = QPoint(first.x() + 12, first.y())
+        for point in (first, second):
+            QTest.mouseClick(window.canvas, Qt.LeftButton, pos=point)
+        self.assertTrue(window.undo.isEnabled())
+        self.assertEqual(len(window.canvas.strokes), 2)
+        kept_stroke = list(window.canvas.strokes[0])
+        QTest.mouseClick(window.undo, Qt.LeftButton)
+        self.assertEqual(window.canvas.strokes, [kept_stroke])
+        self.assertEqual(window.canvas._sample_count, len(kept_stroke))
+        QTest.mouseClick(window.undo, Qt.LeftButton)
+        self.assertFalse(window.undo.isEnabled())
+        self.assertFalse(window.canvas.strokes)
+        self.assertEqual(window.canvas._sample_count, 0)
+
+        QTest.mouseClick(window.canvas, Qt.LeftButton, pos=first)
+        self.assertTrue(window.undo.isEnabled())
+        QTest.mouseClick(window.submit_sketch, Qt.LeftButton)
+        self.assertIn("Crop 2 of 3", window.status.text())
+        self.assertFalse(window.undo.isEnabled())
+        QTest.mouseClick(window.undo, Qt.LeftButton)
+        self.assertFalse(window.canvas.strokes)
+        self.assertTrue(window.summary.isHidden())
+        for _ in range(2):
+            QTest.mouseClick(window.nothing, Qt.LeftButton)
+        QTest.mouseClick(window.begin, Qt.LeftButton)
+        for _ in range(3):
+            QTest.mouseClick(window.nothing, Qt.LeftButton)
+        self.assertEqual(sum(int(window.summary.item(row, 1).text()) for row in range(3)), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
