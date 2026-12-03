@@ -238,11 +238,60 @@ def _saved_ocr_mode_lines(attempts: list[dict[str, Any]]) -> list[str]:
         lines.append("Tesseract baseline: no attempts recorded for this candidate.")
     if not templates:
         lines.append(
-            "CodeOfReality templates: no attempts recorded for this saved candidate. "
-            "The matcher may have been disabled or the run produced no applicable regions."
+            "CodeOfReality templates: no attempts recorded for this saved candidate."
         )
     else:
         lines.append(f"CodeOfReality templates: {len(templates)} attempts recorded (experimental).")
+    return lines
+
+
+def _saved_font_comparison_lines(attempts: list[dict[str, Any]], provenance: Any) -> list[str]:
+    """Display candidate-local outcomes in saved selection order, not live preference order."""
+    prefix = "codeofreality-template:"
+    by_variant: dict[str, list[dict[str, Any]]] = {}
+    for attempt in attempts:
+        if not isinstance(attempt, dict):
+            continue
+        engine = attempt.get("engine_id")
+        if isinstance(engine, str) and engine.startswith(prefix):
+            by_variant.setdefault(engine[len(prefix):], []).append(attempt)
+
+    selected = None
+    if isinstance(provenance, dict) and provenance.get("schema_version") == 1:
+        refs = provenance.get("selected_references")
+        if isinstance(refs, list) and all(
+            isinstance(ref, dict) and isinstance(ref.get("variant"), str)
+            and ref["variant"] in BRAND_FONT_VARIANTS for ref in refs
+        ):
+            selected = list(dict.fromkeys(ref["variant"] for ref in refs))
+
+    lines = ["", "Experimental CodeOfReality reference-shape comparisons (NOT validated decoding):"]
+    if selected is None:
+        lines.append("  This run did not record which fonts were selected.")
+    elif not selected:
+        lines.append("  No reference fonts were selected for this run.")
+    else:
+        lines.append("  Selected for this run: " + ", ".join(selected))
+
+    for variant in dict.fromkeys((selected or []) + list(by_variant)):
+        recorded = by_variant.get(variant, [])
+        if not recorded:
+            lines.append(f"  {variant}: selected, no attempt recorded for this candidate.")
+        for attempt in recorded:
+            roi = attempt.get("roi_reference") or {}
+            roi_id = roi.get("id", "unknown") if isinstance(roi, dict) else "unknown"
+            failure = attempt.get("failure_reason")
+            if attempt.get("available") is False:
+                outcome = "unavailable" + (f" ({str(failure)[:120]})" if failure else "")
+            elif failure:
+                outcome = "failed"
+            elif attempt.get("available") is not True:
+                outcome = "availability not recorded"
+            elif attempt.get("text"):
+                outcome = f"possible glyph match: {str(attempt['text'])[:80]}"
+            else:
+                outcome = "abstained (no unambiguous glyph match)"
+            lines.append(f"  {variant} / ROI {roi_id}: {outcome}")
     return lines
 
 
@@ -2353,28 +2402,9 @@ class LabDashboardWindow(QMainWindow):
         else:
             details.append("Source role, path, frame attribution, and q-value are sealed.")
         details.extend(["", candidate.get("ocr_text", "")])
-        details.extend(_saved_ocr_mode_lines(candidate.get("ocr_attempts", [])))
-        font_attempts = [
-            attempt for attempt in candidate.get("ocr_attempts", [])
-            if str(attempt.get("engine_id", "")).startswith("codeofreality-template:")
-        ]
-        if font_attempts:
-            details.extend(["", "Experimental CodeOfReality reference-shape comparisons (NOT validated decoding):"])
-            for attempt in font_attempts:
-                variant = str(attempt.get("engine_id", "")).partition(":")[2]
-                roi = attempt.get("roi_reference") or {}
-                roi_id = roi.get("id", "unknown") if isinstance(roi, dict) else "unknown"
-                if not attempt.get("available"):
-                    outcome = "unavailable" + (
-                        f" ({str(attempt['failure_reason'])[:120]})" if attempt.get("failure_reason") else ""
-                    )
-                elif attempt.get("failure_reason"):
-                    outcome = "failed"
-                elif attempt.get("text"):
-                    outcome = f"possible glyph match: {str(attempt['text'])[:80]}"
-                else:
-                    outcome = "no unambiguous glyph match"
-                details.append(f"  {variant} / ROI {roi_id}: {outcome}")
+        attempts = candidate.get("ocr_attempts", [])
+        details.extend(_saved_ocr_mode_lines(attempts))
+        details.extend(_saved_font_comparison_lines(attempts, self.latest_report.get("font_ocr_provenance")))
         annotation = candidate.get("review_annotation") or {}
         if annotation:
             details.extend(["", f"Review flags: {', '.join(annotation.get('flags', []))}", annotation.get("note", "")])

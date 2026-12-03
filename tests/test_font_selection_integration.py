@@ -91,6 +91,15 @@ def test_desktop_font_selection_reaches_the_sealed_analysis(tmp_path, monkeypatc
         assert {name for name, _, usable in saved["analysis_configuration"]["ocr_engines"] if usable} == expected
         selected = saved["font_ocr_provenance"]["selected_references"]
         assert [ref["variant"] for ref in selected] == ["oracle", "symbols-outline"]
+        assert window.latest_report["font_ocr_provenance"] == saved["font_ocr_provenance"]
+        monkeypatch.setenv(FONT_OCR_ENV, "classic")
+        window.candidate_table.selectRow(0)
+        window.show_selected_candidate()
+        details = window.candidate_details.toPlainText()
+        assert "Selected for this run: oracle, symbols-outline" in details
+        assert "abstained (no unambiguous glyph match)" in details
+        assert "classic" not in details
+        assert "Source role, path, frame attribution, and q-value are sealed." in details
         for ref in selected:
             assert ref["engine_version"] == TEMPLATE_VERSION
             assert ref["expected_font_sha256"] == KNOWN_FONT_SHA256[BRAND_FONT_VARIANTS[ref["variant"]][1]]

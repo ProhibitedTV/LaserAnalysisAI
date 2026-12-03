@@ -55,6 +55,7 @@ def build_report(experiment_dir: Path, run_dir: Path, run_record: dict[str, Any]
         "protocol": run_record.get("protocol", "anomaly"),
         "analysis_plan": run_record.get("analysis_plan", {}),
         "analysis_configuration": run_record.get("analysis_configuration", {}),
+        "font_ocr_provenance": run_record.get("font_ocr_provenance"),
         "replication_context": "Frame persistence and repeats within a capture are descriptive. Across-capture and independent-session replication require provenance and compatible predeclared designs; this single-run report does not establish them.",
         "blind_seed": run_record["blind_seed"],
         "review_state": run_record.get("review_state", {"unblinded": True, "unblinded_at": None}),

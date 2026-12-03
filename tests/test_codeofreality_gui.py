@@ -14,7 +14,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5.QtWidgets import QApplication, QCheckBox, QDialog, QLabel
-from gui.lab_dashboard import LabDashboardWindow, _ocr_readiness_lines, _saved_ocr_mode_lines
+from gui.lab_dashboard import LabDashboardWindow, _ocr_readiness_lines, _saved_font_comparison_lines, _saved_ocr_mode_lines
 from laserlab.font_ocr import FONT_OCR_ENV, configured_font_ocr_adapters
 
 
@@ -141,6 +141,36 @@ class CodeOfRealityFontGuiTests(unittest.TestCase):
             "tesseract": {"status": "available"},
         })
         self.assertIn("Invalid CodeOfReality selection", "\\n".join(disabled))
+
+    def test_review_distinguishes_saved_selection_from_candidate_outcomes(self):
+        attempts = [
+            {"engine_id": "tesseract", "available": True, "text": "ENGLISH"},
+            {"engine_id": "codeofreality-template:classic", "available": False,
+             "failure_reason": "font not installed", "roi_reference": {"id": "R2"}},
+            {"engine_id": "codeofreality-template:oracle", "available": True,
+             "roi_reference": {"id": "R1"}},
+            {"engine_id": "codeofreality-template:oracle", "available": True,
+             "failure_reason": "timeout", "roi_reference": {"id": "R2"}},
+            {"engine_id": "codeofreality-template:oracle", "available": True,
+             "text": "a", "roi_reference": {"id": "R3"}},
+        ]
+        provenance = {"schema_version": 1,
+                      "selected_references": [{"variant": v} for v in ("oracle", "classic", "symbols-outline")]}
+        display = "\n".join(_saved_font_comparison_lines(attempts, provenance))
+        self.assertIn("Selected for this run: oracle, classic, symbols-outline", display)
+        self.assertIn("oracle / ROI R1: abstained", display)
+        self.assertIn("oracle / ROI R2: failed", display)
+        self.assertIn("oracle / ROI R3: possible glyph match: a", display)
+        self.assertIn("classic / ROI R2: unavailable (font not installed)", display)
+        self.assertIn("symbols-outline: selected, no attempt recorded", display)
+        self.assertLess(display.index("oracle / ROI"), display.index("classic / ROI"))
+        self.assertNotIn("ENGLISH", display)
+        self.assertIn("No reference fonts were selected", "\n".join(_saved_font_comparison_lines(
+            [], {"schema_version": 1, "selected_references": []})))
+        legacy = "\n".join(_saved_font_comparison_lines(attempts, None))
+        self.assertIn("did not record which fonts were selected", legacy)
+        self.assertIn("oracle / ROI R1: abstained", legacy)
+        self.assertNotIn("selected, no attempt", legacy)
 
     def test_three_dimensional_and_outline_wordmarks_use_distinct_qt_style_names(self):
         wordmarks = self.window.findChildren(QLabel, "brandWordmark")
