@@ -5,12 +5,17 @@ CodeOfReality template comparisons without Tesseract or private research media.
 Neither file has a known encoded-text label. This is a software field check,
 not an independent scientific experiment.
 
-## 1. Start with the official stable build
+## 1. Choose the build you are checking
 
-Download the ZIP for your platform and its matching `.zip.sha256` file from
-the [latest stable release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest).
-To reproduce the v0.9.8 baseline specifically, use the
-[v0.9.8 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.8).
+The desktop toggle and all-font baseline below refer to the
+[official v0.9.8 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.8).
+To check the newer **OCR reference fonts…** picker or a comma-separated
+subset in the CLI, use the [specific-font field guide](https://github.com/ProhibitedTV/LaserAnalysisAI/blob/088960ad1a9e0f4b4182fed46e457c9e6812cffc/docs/field-test/font-subsets.md)
+instead. Do not assume the latest release uses the same menu as v0.9.8.
+
+Download the native ZIP for your platform and its matching `.zip.sha256`
+file. GitHub's automatically generated **Source code** archives do not contain
+the native GUI or CLI.
 
 Verify the native ZIP's SHA-256 against the sidecar before extracting it.
 On Windows, use `Get-FileHash -Algorithm SHA256 <zip-file>` in PowerShell.
@@ -35,9 +40,13 @@ A missing Tesseract installation is not a missing reference font.
 
 ## 3. Optional CLI check
 
-Save the raw [blank.pgm](blank.pgm) and [geometric.pgm](geometric.pgm)
-files in the extracted release folder (or the candidate folder if explicitly testing a candidate). They are plain-text portable graymap
-images, not captures. Use a terminal opened in the same extracted folder.
+Open [blank.pgm](blank.pgm) and [geometric.pgm](geometric.pgm) and use
+GitHub's raw-file download, not **Save page as** on the preview. Save them
+with their exact `.pgm` filenames (without an added `.txt` suffix) in the
+extracted release folder. Both files should begin with `P2` and describe a
+64 × 64 image. If the file starts with HTML or is not found, fix the
+download or filename before diagnosing OCR. Use a terminal opened in the
+same folder.
 
 Windows PowerShell:
 
@@ -73,7 +82,7 @@ revisions can still echo English in shared settings; newer builds containing
 | The blank CLI result has an unavailable attempt or an execution error | Keep the exit status, engine ID and sanitized reason. A failed or unavailable attempt is different from an abstention. |
 | The bundled CLI passes, but the desktop or a bot shows only English | Record which executable or tool produced the output. In the desktop, enable template comparisons and start a **new** run; older saved results are not rerun. A separate bot is not verified by the bundled CLI. |
 
-Builds with the new picker have a [separate specific-font field guide](https://github.com/ProhibitedTV/LaserAnalysisAI/blob/66876ccd38d8a6aa80b14aff701da925ff5b410a/docs/field-test/font-subsets.md). Keep stable and candidate results separate.
+Keep results from v0.9.8, newer releases, and development candidates separate.
 
 ## 5. Record results
 
