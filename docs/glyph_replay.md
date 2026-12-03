@@ -33,3 +33,7 @@ The receipt pins the run, selected candidate, preprocessing fingerprint, matcher
 - A fixed scan includes the saved proposals for the chosen variant, not just candidates with OCR hits. The scan is limited to 5,000 candidate crops; use a shorter holdout if it exceeds that limit.
 - Exact recording/frame hash overlap is refused, including between the declared laser and matched controls within the holdout. This detects exact reuse, not provenance after re-encoding. The tool does not certify independent acquisition.
 - Keep the discovery choice and comparison settings fixed before inspecting the holdout. Related frames and ROI proposals are not independent trials. The gallery does not calculate significance or establish text, origin, or experimental replication.
+
+### Read the coverage before the ranked crops
+
+For each source class, the gallery and JSON count frames with at least one measured crop, frames with candidates but only unavailable crops, and frames with no candidate. Those three counts partition frames saved with the selected preprocessing fingerprint. An unmeasured frame is not a zero-overlap result. Several measurable crops can still come from one frame; frame and crop totals are descriptive, not independent sample sizes.

@@ -34,12 +34,21 @@ class GlyphReplayDialog(QDialog):
         lines = []
         entries = []
         for key, row in report["groups"].items():
-            lines.append(f"{LABELS[key]}: {row['frames']} frames, {row['measured_crops']} measured crops, "
-                         f"{row['unavailable_crops']} unavailable, {row['frames_without_candidates']} frames without candidates")
+            if not row["frames"]:
+                lines.append(f"{LABELS[key]}: no frames at the selected preprocessing settings.")
+            else:
+                lines.append(
+                    f"{LABELS[key]}: {row['frames_with_measured_crops']}/{row['frames']} frames measured "
+                    f"({row['frames_with_only_unavailable_crops']} with only unavailable crops; "
+                    f"{row['frames_without_candidates']} with no candidates). "
+                    f"Crops: {row['measured_crops']} measured, {row['unavailable_crops']} unavailable."
+                )
             entries.extend((key, candidate) for candidate in row["closest"])
-        summary = QLabel("\n".join(lines) + "\nClosest saved crops per source class (up to six). Higher overlap means more similar shapes.")
-        summary.setWordWrap(True)
-        outer.addWidget(summary)
+        self.coverage_summary = QLabel(
+            "\n".join(lines) + "\nClosest saved crops per source class (up to six). Higher overlap means more similar shapes."
+        )
+        self.coverage_summary.setWordWrap(True)
+        outer.addWidget(self.coverage_summary)
         self.table.setRowCount(len(entries))
         for row, (kind, candidate) in enumerate(entries):
             values = (LABELS[kind], candidate["blind_id"], candidate["frame_index"], candidate["roi_id"],

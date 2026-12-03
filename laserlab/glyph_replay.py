@@ -203,7 +203,8 @@ def glyph_replay(
     if laser_captures & control_captures or laser_frames & control_frames:
         raise ValueError("The holdout laser and matched control reuse a recording or an exact frame.")
     groups = {kind: {"frames": 0, "candidate_crops": 0, "measured_crops": 0,
-                     "unavailable_crops": 0, "frames_without_candidates": 0, "closest": []}
+                     "unavailable_crops": 0, "frames_without_candidates": 0,
+                     "frames_with_measured_crops": 0, "frames_with_only_unavailable_crops": 0, "closest": []}
               for kind in GROUPS}
     matching_rows = [(sample_class(row), row) for row in second_rows
                      if row.get("preprocessing_variant") == variant and row.get("preprocessing_hash") == profile
@@ -224,6 +225,8 @@ def glyph_replay(
         rois = row.get("candidate_rois", [])
         if not rois:
             counts["frames_without_candidates"] += 1
+            continue
+        measured_before = counts["measured_crops"]
         for roi in rois:
             counts["candidate_crops"] += 1
             crop = _crop(holdout, second_dir, roi.get("processed_crop_path"))
@@ -241,6 +244,10 @@ def glyph_replay(
             ranked.append((overlap, entry, roi, crop if with_previews else None))
             ranked.sort(key=lambda item: (-item[0], item[1]["number"]))
             del ranked[GALLERY_LIMIT:]
+        if counts["measured_crops"] > measured_before:
+            counts["frames_with_measured_crops"] += 1
+        else:
+            counts["frames_with_only_unavailable_crops"] += 1
     previews = {}
     if with_previews:
         previews["discovery"] = (

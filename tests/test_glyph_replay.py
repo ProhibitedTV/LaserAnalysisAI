@@ -72,6 +72,11 @@ class GlyphReplayTests(unittest.TestCase):
         self.assertGreaterEqual(laser["closest"][0]["foreground_iou"], .85)
         self.assertEqual(laser["frames"], 1)
         self.assertEqual(control["frames"], 1)
+        for row in summary["groups"].values():
+            self.assertEqual(row["frames"], row["frames_with_measured_crops"]
+                             + row["frames_with_only_unavailable_crops"] + row["frames_without_candidates"])
+        self.assertEqual(laser["frames_with_measured_crops"], 1)
+        self.assertEqual(control["frames_with_measured_crops"], 1)
         self.assertNotIn(str(self.root), output.getvalue())
         self.assertNotIn("ocr_attempts", output.getvalue())
 
@@ -155,6 +160,19 @@ class GlyphReplayTests(unittest.TestCase):
             control = report["groups"]["declared_matched_control"]
             self.assertGreater(control["unavailable_crops"], 0)
             self.assertEqual(control["measured_crops"], 0)
+            self.assertEqual(control["frames_with_measured_crops"], 0)
+            self.assertEqual(control["frames_with_only_unavailable_crops"], 1)
+            self.assertEqual(control["frames_without_candidates"], 0)
+
+            for row in saved["results"]:
+                if row["unblinded_label"] == "matched_control":
+                    row["candidate_rois"] = []
+            write_json(results, saved)
+            report, _ = glyph_replay(self.discovery, self.holdout, **self.ref)
+            control = report["groups"]["declared_matched_control"]
+            self.assertEqual(control["frames_with_measured_crops"], 0)
+            self.assertEqual(control["frames_with_only_unavailable_crops"], 0)
+            self.assertEqual(control["frames_without_candidates"], 1)
         finally:
             results.write_bytes(before_results)
             manifest_path.write_bytes(before_manifest)
@@ -179,6 +197,8 @@ class GlyphReplayTests(unittest.TestCase):
             values = [dialog.table.item(row, 0).text() for row in range(dialog.table.rowCount())]
             self.assertIn("Laser (declared)", values)
             self.assertIn("Matched control (declared)", values)
+            self.assertIn("Matched control (declared): 1/1 frames measured", dialog.coverage_summary.text())
+            self.assertIn("Generated null: no frames at the selected preprocessing settings.", dialog.coverage_summary.text())
             shown.extend(values)
             return 0
 
