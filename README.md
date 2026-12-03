@@ -216,6 +216,8 @@ python -m laserlab.cli font-ocr --image C:\\Research\\glyph-test.png --variant a
 Use a comma-separated list to compare only particular reviewed fonts, for example
 `--variant classic,oracle,symbols-outline`. The same option works with
 `symbol-compare` and `font-calibrate`. Use `--help` to list the supported IDs.
+For a clean-install check with synthetic images, follow the
+[specific-font field test](docs/field-test/font-subsets.md).
 
 The standalone command reports `comparison_complete` separately from any match.
 Exit code 0 means all requested variants completed (including valid abstentions);
