@@ -1443,13 +1443,39 @@ class LabDashboardWindow(QMainWindow):
         )
         instructions.setWordWrap(True)
         layout.addWidget(instructions)
+        readiness = {
+            "verified": "Verified",
+            "missing": "Not installed",
+            "invalid_size": "Invalid file size",
+            "unexpected_fingerprint": "Fingerprint mismatch",
+            "incomplete_reference_alphabet": "Incomplete glyph set",
+            "unreadable": "Unreadable",
+        }
+        try:
+            audit = inspect_font_resources()
+            statuses = {item["variant"]: item["status"] for item in audit["fonts"]}
+        except Exception:
+            statuses = {}
         selected = {adapter.variant for adapter in configured_font_ocr_adapters()}
+        reference_rows = QGridLayout()
         boxes = {}
-        for variant, (label, _, _) in BRAND_FONT_VARIANTS.items():
+        for row, (variant, (label, _, _)) in enumerate(BRAND_FONT_VARIANTS.items()):
+            status_text = readiness.get(statuses.get(variant), "Not checked")
             box = QCheckBox(label, dialog)
             box.setChecked(variant in selected)
-            layout.addWidget(box)
+            box.setAccessibleDescription(f"Local reference status: {status_text}.")
+            reference_rows.addWidget(box, row, 0)
+            status = QLabel(status_text, dialog)
+            status.setObjectName(f"fontReadiness-{variant}")
+            reference_rows.addWidget(status, row, 1)
             boxes[variant] = box
+        layout.addLayout(reference_rows)
+        help_text = QLabel(
+            "Unverified fonts can stay selected. A missing or invalid font is recorded rather than "
+            "replaced with another OCR engine. See Help > System Check for details."
+        )
+        help_text.setWordWrap(True)
+        layout.addWidget(help_text)
 
         def set_all(checked: bool) -> None:
             for box in boxes.values():

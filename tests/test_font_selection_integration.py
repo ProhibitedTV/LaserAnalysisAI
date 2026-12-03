@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import cv2
 import numpy as np
-from PyQt5.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, QMessageBox, QTextEdit
+from PyQt5.QtWidgets import QApplication, QCheckBox, QDialog, QDialogButtonBox, QLabel, QMessageBox, QTextEdit
 
 from gui.lab_dashboard import LabDashboardWindow
 from gui.font_subset_smoke import smoke_desktop_font_subset
@@ -79,6 +79,37 @@ class FontSelectionIntegrationTests(unittest.TestCase):
         self.assertEqual(os.environ[FONT_OCR_ENV], "classic")
         self.app.processEvents()
 
+
+    def test_picker_identifies_missing_and_mismatched_fonts_before_choosing(self):
+        os.environ[FONT_OCR_ENV] = "classic"
+        self._install_reviewed_fonts()
+        font_dir = self.tmp_path / "state" / "fonts"
+        (font_dir / BRAND_FONT_VARIANTS["symbols-outline"][1]).unlink()
+        (font_dir / BRAND_FONT_VARIANTS["classic"][1]).write_bytes(b"x" * 1300)
+        window = LabDashboardWindow(preferences={"brand_font_variant": "system", "recent_experiments": []})
+        self.addCleanup(window.close)
+
+        def inspect_and_choose(dialog):
+            statuses = {variant: dialog.findChild(QLabel, "fontReadiness-" + variant).text()
+                        for variant in ("oracle", "classic", "symbols-outline")}
+            self.assertEqual(statuses, {
+                "oracle": "Verified", "classic": "Fingerprint mismatch", "symbols-outline": "Not installed",
+            })
+            boxes = {box.text(): box for box in dialog.findChildren(QCheckBox)}
+            self.assertTrue(boxes["Classic OTF"].isChecked())
+            self.assertTrue(boxes["Classic OTF"].isEnabled())
+            self.assertIn("Fingerprint mismatch", boxes["Classic OTF"].accessibleDescription())
+            boxes["Oracle"].setChecked(True)
+            return QDialog.Accepted
+
+        with (
+            patch.object(QDialog, "exec_", new=inspect_and_choose),
+            patch.object(QMessageBox, "warning") as warning,
+        ):
+            window.font_ocr_options.trigger()
+        self.assertEqual(os.environ[FONT_OCR_ENV], "classic,oracle")
+        self.assertIn("1/2", warning.call_args.args[2])
+        self.assertIn("not silently fall back", warning.call_args.args[2])
 
     def test_desktop_font_selection_reaches_the_sealed_analysis(self):
         app = self.app
