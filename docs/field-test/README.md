@@ -89,6 +89,23 @@ Keep results from v0.9.8, newer releases, and development candidates separate.
 
 ## 5. Record results
 
+### Start with these two details
+
+Open **Help > System Check** in the copy of LaserLab you actually ran. Share
+the **Build** and **Source revision**, and say whether the result came from
+LaserLab Desktop, the bundled CLI, or a separate bot. If the app does not show
+both values, use the `BUILD-INFO.json` from that copy's extracted folder, not
+the version number on a download page.
+
+If you already have a report open, look at **Experimental font comparisons by
+source class**. Rows with attempts, including abstentions, show that the
+template matcher ran. **Unavailable**, **Failed**, and **Rows without an
+attempt** mean different things. A separate **Calibration failed** label does
+not tell you which engine ran. No footage or report attachment is needed for
+this first check.
+
+### Details for a reproducible software issue
+
 - OS and architecture:
 - Native ZIP filename and SHA-256 verification result:
 - BUILD-INFO version, source_revision, target, build_channel:
