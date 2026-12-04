@@ -7,10 +7,7 @@ not an independent scientific experiment.
 
 ## 1. Choose the build you are checking
 
-The desktop toggle and all-font baseline below refer to the
-[official v0.9.8 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.8).
-For the **OCR reference fonts…** picker or a comma-separated CLI subset,
-start with the [official v0.9.9 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.9). Download a native ZIP and sidecar as described below; you do not need an Actions artifact. For the menu steps and synthetic probes, use the **Desktop** and **Command line** sections of the [specific-font field guide](https://github.com/ProhibitedTV/LaserAnalysisAI/blob/088960ad1a9e0f4b4182fed46e457c9e6812cffc/docs/field-test/font-subsets.md#desktop). Its **Tested candidate** section describes a historical build, not the v0.9.9 release. Record the identity from your own `BUILD-INFO.json`.
+Start with the [official v0.9.9 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.9) for both the all-font baseline and the **OCR reference fonts…** picker. The [v0.9.8 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.8) supports the all-font baseline but not the picker or a comma-separated subset. Download a native ZIP from the release page, not a GitHub Actions artifact. The [specific-font guide](https://github.com/ProhibitedTV/LaserAnalysisAI/blob/088960ad1a9e0f4b4182fed46e457c9e6812cffc/docs/field-test/font-subsets.md#desktop) has additional desktop steps; its candidate download is historical and is not needed.
 
 Download the native ZIP for your platform and its matching `.zip.sha256`
 file. GitHub's automatically generated **Source code** archives do not contain
@@ -63,7 +60,7 @@ Linux/macOS terminal:
 ./LaserLabCLI font-ocr --image geometric.pgm --variant all
 ```
 
-For the official v0.9.8 build, use the exit code and JSON **together**. To
+For both releases, use the exit code and JSON **together**. To
 record the code, run `$LASTEXITCODE` (PowerShell) or `echo $?` (Linux/macOS)
 immediately after the command.
 
@@ -74,6 +71,26 @@ immediately after the command.
 | `font-ocr`, exit 0 | `comparison_complete: true` and seven distinct `codeofreality-template:<variant>` attempts. On the blank image each attempt should have null text, no glyph boxes, and null language and script. The geometric image can match or abstain; there is no validated target label. |
 | `font-ocr`, exit 2 with JSON attempts | `comparison_complete: false`. At least one font was unavailable or an attempt failed; use `available` and `failure_reason` to tell which. Do not count those rows as abstentions. |
 | `font-ocr`, exit 2 without JSON, with “Cannot read font OCR input image” | Fix the input file or folder first. The program did not reach font comparisons. Report a sanitized error, not the raw console line, which may include a local path. |
+
+### Optional: check just two fonts in v0.9.9
+
+Save [blank.png](https://github.com/ProhibitedTV/LaserAnalysisAI/blob/088960ad1a9e0f4b4182fed46e457c9e6812cffc/docs/field-test/blank.png) and [geometric.png](https://github.com/ProhibitedTV/LaserAnalysisAI/blob/088960ad1a9e0f4b4182fed46e457c9e6812cffc/docs/field-test/geometric.png) next to the extracted CLI. Download the actual files, not the GitHub preview pages.
+
+Windows PowerShell:
+
+```powershell
+.\LaserLabCLI.exe font-ocr --image blank.png --variant "oracle,classic"
+.\LaserLabCLI.exe font-ocr --image geometric.png --variant "oracle,classic"
+```
+
+Linux/macOS terminal:
+
+```sh
+./LaserLabCLI font-ocr --image blank.png --variant oracle,classic
+./LaserLabCLI font-ocr --image geometric.png --variant oracle,classic
+```
+
+Each command should show exactly two template attempts, Oracle then Classic, with no Tesseract attempt. The blank file should produce two abstentions, not two missing references. The geometric file has no expected text. In the desktop app, the **Appearance > OCR reference fonts…** picker lets you choose those same two fonts before a new run.
 
 ## 4. Interpret an English-only result
 
