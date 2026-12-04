@@ -66,9 +66,10 @@ from laserlab.diagnostics import (
 from laserlab.fixtures import list_fixtures
 from laserlab.manifest import latest_run_dir, load_manifest
 from laserlab.preferences import (load_preferences, remember_experiment, set_brand_font_variant as save_brand_font_variant,
-                                  set_last_source_directory, set_veilbreak_cache_enabled)
+                                  set_accessibility_preferences, set_last_source_directory, set_veilbreak_cache_enabled)
 from laserlab.runtime import default_experiments_dir
-from laserlab.theme import badge_strip_html, dashboard_stylesheet, evidence_tone, quality_checklist_html
+from laserlab.theme import (APPEARANCE_LABELS, TEXT_SCALES, badge_strip_html, dashboard_stylesheet, evidence_tone,
+                            normalize_appearance, normalize_text_scale, quality_checklist_html)
 from .veilbreak_catalog import VeilbreakCatalogDialog
 from .research_exchange import ResearchExchangeDialog
 
@@ -342,6 +343,9 @@ class LabDashboardWindow(QMainWindow):
         self.session_comparison: dict[str, Any] | None = None
         self.comparison_directories: list[Path] = []
         self.preferences = preferences if preferences is not None else load_preferences()
+        self.appearance = normalize_appearance(self.preferences.get("appearance"))
+        self.text_scale = normalize_text_scale(self.preferences.get("text_scale"))
+        self._last_quality_lines = None
         self.protocol_presets = app_api.list_protocol_presets()
         self.brand_font_variant = self.preferences.get("brand_font_variant", "classic")
         if self.brand_font_variant != "system" and self.brand_font_variant not in BRAND_FONT_VARIANTS:
@@ -401,6 +405,33 @@ class LabDashboardWindow(QMainWindow):
         self.font_ocr_options.setToolTip("Choose which CodeOfReality templates to compare in the next run.")
         self.font_ocr_options.triggered.connect(self.choose_font_ocr_variants)
         appearance_menu.addAction(self.font_ocr_options)
+
+        accessibility = self.menuBar().addMenu("Accessibility")
+        themes = accessibility.addMenu("Theme")
+        self.theme_actions = QActionGroup(self)
+        self.theme_actions.setExclusive(True)
+        for key, label in APPEARANCE_LABELS.items():
+            action = QAction(label, self)
+            action.setCheckable(True)
+            action.setChecked(self.appearance == key)
+            action.triggered.connect(lambda _checked=False, value=key: self._change_accessibility(appearance=value))
+            self.theme_actions.addAction(action)
+            themes.addAction(action)
+        sizes = accessibility.addMenu("Text size")
+        self.text_size_actions = QActionGroup(self)
+        self.text_size_actions.setExclusive(True)
+        for size in TEXT_SCALES:
+            action = QAction(f"{size}%", self)
+            action.setCheckable(True)
+            action.setChecked(self.text_scale == size)
+            action.triggered.connect(lambda _checked=False, value=size: self._change_accessibility(text_scale=value))
+            self.text_size_actions.addAction(action)
+            sizes.addAction(action)
+        accessibility.addSeparator()
+        self.control_help_action = QAction("Explain focused control", self)
+        self.control_help_action.setShortcut("F1")
+        self.control_help_action.triggered.connect(self._show_control_help)
+        accessibility.addAction(self.control_help_action)
 
         help_menu = self.menuBar().addMenu("Help")
         walkthrough = QAction("First-time walkthrough", self)
@@ -1426,16 +1457,50 @@ class LabDashboardWindow(QMainWindow):
         layout.addWidget(info)
         return page
 
+    def _change_accessibility(self, *, appearance: str | None = None, text_scale: int | None = None) -> None:
+        if appearance is not None:
+            self.appearance = normalize_appearance(appearance)
+        if text_scale is not None:
+            self.text_scale = normalize_text_scale(text_scale)
+        self._apply_style()
+        if self.latest_report:
+            self.badges_label.setText(badge_strip_html(self.latest_report.get("badges", []), appearance=self.appearance))
+        if self._last_quality_lines is not None:
+            self._render_quality_checklist()
+        try:
+            self.preferences = set_accessibility_preferences(self.appearance, self.text_scale)
+        except OSError:
+            self.status.showMessage("Display changed for this session. LaserLab could not save the choice.")
+        else:
+            self.status.showMessage(f"{APPEARANCE_LABELS[self.appearance]} theme; text {self.text_scale}%")
+
+    def _show_control_help(self) -> None:
+        widget = QApplication.focusWidget()
+        description = ""
+        while widget is not None and widget is not self:
+            description = widget.accessibleDescription() or widget.toolTip()
+            if description:
+                break
+            widget = widget.parentWidget()
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle("Control help")
+        dialog.setTextFormat(Qt.PlainText)
+        dialog.setTextInteractionFlags(Qt.TextSelectableByKeyboard | Qt.TextSelectableByMouse)
+        dialog.setText(description or "Use Tab to move to a control. Press F1 for its description.")
+        dialog.setStandardButtons(QMessageBox.Ok)
+        dialog.exec_()
+
     def _apply_style(self) -> None:
-        self.setStyleSheet(dashboard_stylesheet(self.brand_font_family))
+        family = None if self.appearance == "high_contrast" else self.brand_font_family
+        self.setStyleSheet(dashboard_stylesheet(family, appearance=self.appearance, text_scale=self.text_scale))
         # Qt combines Symbols Regular, 3D and Outline under one OpenType
         # typographic family. Font stylesheet family alone would display the
         # Regular face for all three choices; apply the correct styleName to
         # the decorative wordmark labels only.
         styled = BRAND_STYLED_VARIANTS.get(self.brand_font_variant)
         for label in self.findChildren(QLabel, "brandWordmark"):
-            if styled is not None and self.brand_font_family == styled[0]:
-                font = QFontDatabase().font(styled[0], styled[1], 36)
+            if styled is not None and family == styled[0]:
+                font = QFontDatabase().font(styled[0], styled[1], round(36 * self.text_scale / 100))
                 font.setStyleName(styled[1])
                 label.setFont(font)
             else:
@@ -2122,6 +2187,7 @@ class LabDashboardWindow(QMainWindow):
             return
         # Role-specific setup details must not survive into sealed review widgets.
         self.pair_quality_details.setPlainText("Pair Quality source details are sealed during review.")
+        self._last_quality_lines = None
         self.quality_checklist.setPlainText("Source details remain sealed until explicit unblinding.")
         self._clear_session_comparison("Session comparison is unavailable during the active sealed review.")
         self._run_worker("Running analysis", lambda: app_api.run_analysis(experiment_dir=experiment, **run_options),
@@ -2743,6 +2809,7 @@ class LabDashboardWindow(QMainWindow):
         if not unblinded:
             self._clear_session_comparison("Session comparison is unavailable during the active sealed review.")
             self.pair_quality_details.setPlainText("Pair Quality source details are sealed during review.")
+            self._last_quality_lines = None
             self.quality_checklist.setPlainText("Source details remain sealed until explicit unblinding.")
             self.include_media.setChecked(False)
             self.tabs.setCurrentIndex(2)
@@ -2754,7 +2821,7 @@ class LabDashboardWindow(QMainWindow):
             label.setText("n/a" if value is None else str(value))
             if key == "evidence_ladder":
                 self._set_dynamic_property(label, "tone", evidence_tone(value))
-        self.badges_label.setText(badge_strip_html(report.get("badges", [])))
+        self.badges_label.setText(badge_strip_html(report.get("badges", []), appearance=self.appearance))
         interpretation = report.get("interpretation", {})
         self.interpretation_text.setPlainText(
             ("Practice demo only: these public clips are not matched controls.\n" if self.is_demo_experiment else "")
@@ -2918,6 +2985,7 @@ class LabDashboardWindow(QMainWindow):
             try:
                 manifest = app_api.create_experiment(self.experiment_dir)
                 if manifest.get("outputs", {}).get("review_state") == "blinded":
+                    self._last_quality_lines = None
                     self.quality_checklist.setPlainText("Source details remain sealed until explicit unblinding.")
                     return
                 captures = manifest.get("captures", [])
@@ -2954,7 +3022,11 @@ class LabDashboardWindow(QMainWindow):
             ("capture provenance complete", warning_count == 0),
             ("candidate FDR withheld for related frames/variants", True),
         ]
-        self.quality_checklist.setHtml(quality_checklist_html(lines) +
+        self._last_quality_lines = lines
+        self._render_quality_checklist()
+
+    def _render_quality_checklist(self) -> None:
+        self.quality_checklist.setHtml(quality_checklist_html(self._last_quality_lines or [], appearance=self.appearance) +
             "<p>Analysis may proceed as exploratory. Inferential comparisons require declared empirical matched captures "
             "and at least five independent exchangeable pairs. Repeated frames are not independent experiments.</p>")
 
