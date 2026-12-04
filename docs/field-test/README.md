@@ -119,6 +119,21 @@ Each command should show exactly two template attempts, Oracle then Classic, wit
 | The blank CLI result has an unavailable attempt or an execution error | Keep the exit status, engine ID and sanitized reason. A failed or unavailable attempt is different from an abstention. |
 | The bundled CLI passes, but the desktop or a bot shows only English | Record which executable or tool produced the output. In the desktop, enable template comparisons and start a **new** run; older saved results are not rerun. A separate bot is not verified by the bundled CLI. |
 
+If only **Classic OTF** is unavailable with `unexpected_fingerprint`, and you
+previously set `LASERLAB_BRAND_FONT_PATH`, the override may be pointing at
+the wrong file. It affects Classic OTF only. Don't replace the bundled fonts.
+On Linux, from the extracted v0.9.9 folder, repeat the check without the
+override for that command only:
+
+```sh
+env -u LASERLAB_BRAND_FONT_PATH ./LaserLabCLI font-verify --require-all
+env -u LASERLAB_BRAND_FONT_PATH ./LaserLabCLI font-ocr --image blank.pgm --variant oracle,classic
+```
+
+If all seven fonts now verify, the override explains that reference failure.
+It does not explain a separate tool showing English. When reporting the
+result, share the variant and status, not the override's value or local path.
+
 Keep results from v0.9.8, newer releases, and development candidates separate.
 
 ## 5. Record results
