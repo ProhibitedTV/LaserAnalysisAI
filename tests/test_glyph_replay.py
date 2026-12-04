@@ -219,6 +219,10 @@ class GlyphReplayTests(unittest.TestCase):
 
         def inspect_dialog(dialog):
             self.assertIsInstance(dialog, GlyphReplayDialog)
+            self.assertEqual(dialog.table.accessibleName(), "Holdout crop results")
+            self.assertEqual(len(dialog.preview_labels), 4)
+            self.assertEqual(len({label.accessibleName() for label in dialog.preview_labels}), 4)
+            self.assertNotIn(dialog.close_button, dialog.scroller.findChildren(type(dialog.close_button)))
             values = [dialog.table.item(row, 0).text() for row in range(dialog.table.rowCount())]
             self.assertIn("Laser (declared)", values)
             self.assertIn("Matched control (declared)", values)

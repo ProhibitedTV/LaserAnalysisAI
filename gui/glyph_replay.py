@@ -4,7 +4,7 @@ from __future__ import annotations
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QPixmap
 from PyQt5.QtWidgets import (
-    QDialog, QDialogButtonBox, QGridLayout, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
+    QDialog, QDialogButtonBox, QGridLayout, QLabel, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 LABELS = {
@@ -20,17 +20,26 @@ class GlyphReplayDialog(QDialog):
         self.setWindowTitle("Glyph Replay • local shape comparison")
         self.resize(940, 610)
         outer = QVBoxLayout(self)
+        self.scroller = QScrollArea()
+        self.scroller.setWidgetResizable(True)
+        self.scroller.setAccessibleName("Shape comparison and crop previews")
+        content = QWidget()
+        body = QVBoxLayout(content)
+        self.scroller.setWidget(content)
+        outer.addWidget(self.scroller, 1)
         selection = ("Saved discovery selection verified." if report["verified_selection_receipt"]
                      else "Discovery selection was not saved before replay.")
         note = QLabel(selection + " " + report["limitations"])
         note.setWordWrap(True)
-        outer.addWidget(note)
+        body.addWidget(note)
         self.table = QTableWidget(0, 5)
+        self.table.setAccessibleName("Holdout crop results")
+        self.table.setMinimumHeight(180)
         self.table.setHorizontalHeaderLabels(["Holdout source", "Blind ID", "Frame", "Candidate", "Shape overlap"])
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setSelectionMode(QTableWidget.SingleSelection)
-        outer.addWidget(self.table, 1)
+        body.addWidget(self.table, 1)
         lines = []
         entries = []
         for key, row in report["groups"].items():
@@ -48,7 +57,7 @@ class GlyphReplayDialog(QDialog):
             "\n".join(lines) + "\nClosest saved crops per source class (up to six). Higher overlap means more similar shapes."
         )
         self.coverage_summary.setWordWrap(True)
-        outer.addWidget(self.coverage_summary)
+        body.addWidget(self.coverage_summary)
         self.table.setRowCount(len(entries))
         for row, (kind, candidate) in enumerate(entries):
             values = (LABELS[kind], candidate["blind_id"], candidate["frame_index"], candidate["roi_id"],
@@ -57,24 +66,29 @@ class GlyphReplayDialog(QDialog):
                 self.table.setItem(row, col, QTableWidgetItem("—" if value is None else str(value)))
         self.table.resizeColumnsToContents()
         images = QGridLayout()
-        preview_labels = []
+        self.preview_labels = []
         for i, title in enumerate(("Discovery original crop", "Discovery processed crop",
                                    "Holdout original crop", "Holdout processed crop")):
-            images.addWidget(QLabel(title), 0, i)
+            pair, column = divmod(i, 2)
+            caption = QLabel(title)
+            caption.setWordWrap(True)
+            images.addWidget(caption, 2 * pair, column)
             label = QLabel("Unavailable")
+            label.setAccessibleName(title)
             label.setMinimumSize(100, 160)
             label.setAlignment(Qt.AlignCenter)
-            images.addWidget(label, 1, i)
-            preview_labels.append(label)
-        outer.addLayout(images)
+            images.addWidget(label, 2 * pair + 1, column)
+            self.preview_labels.append(label)
+        body.addLayout(images)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        self.close_button = buttons.button(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
 
         def show(row):
             holdout = (previews["holdout"][entries[row][1]["number"]] if 0 <= row < len(entries)
                        else (None, None))
-            for label, data in zip(preview_labels, (*previews["discovery"], *holdout)):
+            for label, data in zip(self.preview_labels, (*previews["discovery"], *holdout)):
                 pixmap = QPixmap()
                 if data and pixmap.loadFromData(data):
                     label.setPixmap(pixmap.scaled(205, 160, Qt.KeepAspectRatio, Qt.SmoothTransformation))
@@ -85,3 +99,15 @@ class GlyphReplayDialog(QDialog):
         if entries:
             self.table.selectRow(0)
         show(self.table.currentRow())
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        owner = self.parentWidget()
+        screen = owner.screen() if owner is not None else self.screen()
+        if screen is not None:
+            area = screen.availableGeometry()
+            self.resize(min(self.width(), max(1, area.width() - 24)),
+                        min(self.height(), max(1, area.height() - 64)))
+            frame = self.frameGeometry()
+            frame.moveCenter(area.center())
+            self.move(frame.topLeft())
