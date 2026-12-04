@@ -68,6 +68,12 @@ _LABELS = {
         "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
             "¿Es tu primera vez? Empieza con la demostración incluida. No necesitas grabaciones propias. Para hacer tu prueba, añade un vídeo del láser y otro de comparación con la misma cámara y en las mismas condiciones.",
         "First-time walkthrough": "Guía para empezar", "Open Recent": "Abrir recientes", "Exit": "Salir",
+        "Recording ready. Add the laser recording to compare.":
+            "La grabación está lista. Añade la grabación del láser para comparar.",
+        "Laser recording ready. Next, add a matched comparison recording.":
+            "La grabación del láser está lista. Ahora añade una grabación de comparación en las mismas condiciones.",
+        "Both recordings are ready. Next, check Pair Quality and choose an Analysis Plan. One pair remains descriptive.":
+            "Las dos grabaciones están listas. Ahora comprueba la calidad del par y elige un plan de análisis. Un solo par permite una comparación descriptiva.",
         "Choose your recording": "Elige tu grabación", "&Video or image folder": "&Vídeo o carpeta de imágenes",
         "Recording &type": "&Tipo de grabación", "What is this &recording?": "¿Para qué sirve esta g&rabación?",
         "Footage type": "Tipo de imágenes", "Browse": "Buscar", "Add Capture": "Añadir grabación",
@@ -108,6 +114,12 @@ _LABELS = {
             "اطّلع على ما ترصده أدوات تحليل الصور في تسجيلات الليزر، ثم قارن النتائج بتسجيل ضابط مماثل. لا تحتاج إلى البرمجة أو تسجيل الدخول.",
         "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
             "هل هذه تجربتك الأولى؟ ابدأ بالعرض المرفق، فلا تحتاج إلى تسجيلات خاصة بك. لإجراء اختبارك، أضف فيديو لليزر وفيديو للمقارنة صُوّر بالكاميرا نفسها وفي الظروف نفسها.",
+        "Recording ready. Add the laser recording to compare.":
+            "التسجيل جاهز. أضف تسجيل الليزر لإجراء المقارنة.",
+        "Laser recording ready. Next, add a matched comparison recording.":
+            "تسجيل الليزر جاهز. أضف الآن تسجيلًا للمقارنة في الظروف نفسها.",
+        "Both recordings are ready. Next, check Pair Quality and choose an Analysis Plan. One pair remains descriptive.":
+            "التسجيلان جاهزان. تحقّق الآن من جودة الزوج، ثم اختر خطة تحليل. يتيح زوج واحد مقارنة وصفية فقط.",
         "Choose your recording": "اختر التسجيل", "&Video or image folder": "فيديو أو مجلد صور",
         "Recording &type": "نوع التسجيل", "What is this &recording?": "ما الغرض من هذا التسجيل؟",
         "Browse": "استعراض", "Add Capture": "إضافة تسجيل", "video": "فيديو", "image-set": "مجلد صور",

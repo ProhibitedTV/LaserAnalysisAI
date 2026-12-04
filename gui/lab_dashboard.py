@@ -621,6 +621,7 @@ class LabDashboardWindow(QMainWindow):
         self._describe_controls()
         self._apply_review_captions()
         self._reflow_start_actions()
+        self._render_capture_guidance()
 
     def _change_language(self, choice: str) -> None:
         self.language_choice = normalize_language_choice(choice)
@@ -815,6 +816,11 @@ class LabDashboardWindow(QMainWindow):
         how_to_record.setObjectName("subtitle")
         how_to_record.setWordWrap(True)
         layout.addWidget(how_to_record)
+        self.capture_guidance = QLabel()
+        self.capture_guidance.setWordWrap(True)
+        self.capture_guidance.hide()
+        self._capture_guidance_text = ""
+        layout.addWidget(self.capture_guidance)
 
         source_group = QGroupBox("Choose your recording")
         source_layout = QFormLayout(source_group)
@@ -2889,18 +2895,11 @@ class LabDashboardWindow(QMainWindow):
         self.source_path.clear()
         roles = {capture.get("label") for capture in manifest.get("captures", [])}
         if "laser" in roles and "matched_control" not in roles:
-            self.status.showMessage(
-                "Laser recording added. Now choose a matched comparison recording."
-            )
             comparison = self.label_combo.findData("matched_control")
             if comparison >= 0:
                 self.label_combo.setCurrentIndex(comparison)
-        elif "laser" in roles and "matched_control" in roles:
-            self.status.showMessage(
-                "Laser and matched comparison recordings added. Next: check Pair Quality and choose an Analysis Plan. One pair remains descriptive."
-            )
-        else:
-            self.status.showMessage("Recording added. Add the other recording to compare.")
+        if self._capture_guidance_text:
+            self.status.showMessage(self.capture_guidance.text())
 
     def _analysis_finished(self, run_record: dict[str, Any]) -> None:
         stats = run_record.get("aggregate_statistics", {})
@@ -2939,8 +2938,22 @@ class LabDashboardWindow(QMainWindow):
             LOGGER.warning("Could not refresh demo captures", exc_info=True)
         self.status.showMessage("Practice demo complete. Inspect the sample, or choose Try your own footage.")
 
+    def _render_capture_guidance(self) -> None:
+        self.capture_guidance.setText(localized_label(self.language, self._capture_guidance_text))
+        self.capture_guidance.setVisible(bool(self._capture_guidance_text))
+
     def _populate_captures(self, manifest: dict[str, Any]) -> None:
         captures = manifest.get("captures", [])
+        roles = {capture.get("label") for capture in captures}
+        if not captures or self.is_demo_experiment:
+            self._capture_guidance_text = ""
+        elif "laser" not in roles:
+            self._capture_guidance_text = "Recording ready. Add the laser recording to compare."
+        elif "matched_control" not in roles:
+            self._capture_guidance_text = "Laser recording ready. Next, add a matched comparison recording."
+        else:
+            self._capture_guidance_text = "Both recordings are ready. Next, check Pair Quality and choose an Analysis Plan. One pair remains descriptive."
+        self._render_capture_guidance()
         self.capture_table.setRowCount(len(captures))
         for row, capture in enumerate(captures):
             values = [

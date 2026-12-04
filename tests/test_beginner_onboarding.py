@@ -96,6 +96,21 @@ class BeginnerOnboardingTests(unittest.TestCase):
         self.assertEqual(self.window.label_combo.currentData(), "matched_control")
         self.assertIn("matched comparison", self.window.status.currentMessage().lower())
 
+    def test_capture_next_step_is_localized_and_does_not_follow_another_workspace(self) -> None:
+        self.window._change_language("es")
+        with patch.object(self.window, "update_estimate"):
+            self.window._capture_added({"captures": [{"label": "laser"}]})
+        self.assertIn("grabación de comparación", self.window.capture_guidance.text())
+        self.assertEqual(self.window.status.currentMessage(), self.window.capture_guidance.text())
+        self.assertTrue(self.window.capture_guidance.wordWrap())
+        self.assertEqual(self.window.label_combo.currentData(), "matched_control")
+        self.window._change_language("ar")
+        self.assertIn("تسجيلًا للمقارنة", self.window.capture_guidance.text())
+        self.window.experiment_path.setText(str(self.root / "empty-experiment"))
+        self.assertTrue(self.window.open_experiment())
+        self.assertTrue(self.window.capture_guidance.isHidden())
+        self.assertFalse(self.window.capture_guidance.text())
+
     def test_demo_and_own_experiment_use_distinct_folders(self) -> None:
         own = Path(self.window.experiment_path.text())
         demo = Path(self.window.demo_experiment_path.text())
