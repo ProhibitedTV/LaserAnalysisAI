@@ -36,7 +36,7 @@ def _synthetic_calibration_status(aggregate: dict[str, Any]) -> str | None:
     return "passed" if passed is True else "failed" if passed is False else "unavailable"
 
 
-def _analysis_build(record: dict[str, Any]) -> dict[str, str]:
+def recorded_analysis_build(record: dict[str, Any]) -> dict[str, str]:
     """Read only provenance recorded with this analysis, never the viewing app."""
     version = record.get("laserlab_version")
     if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?", version):
@@ -86,7 +86,7 @@ def build_report(experiment_dir: Path, run_dir: Path, run_record: dict[str, Any]
         "experiment_id": run_record["experiment_id"],
         "experiment_purpose": "demo" if run_record.get("experiment_purpose") == "demo" else "research",
         "run_id": run_record["run_id"],
-        "analysis_build": _analysis_build(run_record),
+        "analysis_build": recorded_analysis_build(run_record),
         "created_at": run_record["created_at"],
         "profile": run_record["profile"],
         "protocol": run_record.get("protocol", "anomaly"),

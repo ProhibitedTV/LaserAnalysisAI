@@ -54,8 +54,13 @@ class AnalysisBuildReportTests(unittest.TestCase):
             preserved = {path: path.read_bytes() for path in (old_json, old_html, original_results)}
 
             with patch("laserlab.diagnostics.embedded_build_identity",
-                       return_value={"version": __version__, "source_revision": "b" * 40}):
+                       return_value={"version": __version__, "source_revision": "b" * 40}), patch(
+                "laserlab.app_api.build_report", side_effect=AssertionError("Do not recompute a saved review.")
+            ) as rebuild:
                 refreshed = app_api.load_latest_report(exp)
+            rebuild.assert_not_called()
+            for key in ("summary", "badges", "top_candidates", "review_state", "review_annotations"):
+                self.assertEqual(refreshed[key], legacy[key])
             self.assertEqual(refreshed["analysis_build"], {"version": __version__})
             self.assertIs(refreshed["review_state"]["unblinded"], False)
             saved_view = Path(refreshed["local_paths"]["report_html"])
@@ -70,3 +75,10 @@ class AnalysisBuildReportTests(unittest.TestCase):
             self.assertTrue(Path(original["local_paths"]["report_html"]).samefile(old_html))
             self.assertNotIn("analysis_build", original)
             self.assertEqual({path: path.read_bytes() for path in preserved}, preserved)
+
+            archived = load_json(original_results)
+            archived["run_id"] = "a-different-saved-run"
+            write_json(original_results, archived)
+            fallback = app_api.load_latest_report(exp)
+            self.assertNotIn("analysis_build", fallback)
+            self.assertTrue(Path(fallback["local_paths"]["report_html"]).samefile(old_html))

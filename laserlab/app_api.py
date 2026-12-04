@@ -15,7 +15,7 @@ from .manifest import latest_run_dir, load_manifest, load_or_create_manifest, wr
 from .pipeline import run_experiment, unblind_latest_run as _unblind_latest_run
 from .protocols import describe_protocol, list_protocol_presets as _list_protocol_presets
 from .report import build_report, PAIR_QUALITY_REPORT_VERSION
-from .report import write_html_report
+from .report import recorded_analysis_build, write_html_report
 from .capture_inference import STATISTICS_VERSION
 from .metric_validity import METRIC_VALIDITY_VERSION
 from .capture_protocol import normalize_study_context
@@ -446,9 +446,17 @@ def load_latest_report(experiment_dir: Path) -> dict[str, Any]:
             archived = load_json(results_path)
             if not isinstance(archived, dict):
                 raise ValueError("Saved run results must be a JSON object.")
-            updated = build_report(experiment_dir, run_dir, archived, write_html=False)
-            updated["artifacts"].update(report_json=relative_to(view_report, experiment_dir),
-                                        report_html=relative_to(view_html, experiment_dir))
+            if provenance_only:
+                if archived.get("run_id") != run_dir.name or report.get("run_id") != run_dir.name:
+                    raise ValueError("Build provenance must come from the same saved run.")
+                # Keep the recorded review and findings. Adding a build label
+                # must not re-evaluate the analysis or change its review state.
+                updated = {**report, "analysis_build": recorded_analysis_build(archived)}
+            else:
+                updated = build_report(experiment_dir, run_dir, archived, write_html=False)
+            updated["artifacts"] = {**updated["artifacts"],
+                                    "report_json": relative_to(view_report, experiment_dir),
+                                    "report_html": relative_to(view_html, experiment_dir)}
             write_json(view_report, updated)
             write_html_report(view_html, updated)
         except (OSError, ValueError, KeyError, TypeError):
