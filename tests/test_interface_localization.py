@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5.QtCore import QRect, Qt
-from PyQt5.QtWidgets import QApplication, QMessageBox, QScrollArea
+from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox, QScrollArea
 
 from gui.lab_dashboard import LabDashboardWindow
 from laserlab.localization import control_hint, label, resolved_language
@@ -33,6 +33,29 @@ class InterfaceLocalizationTests(unittest.TestCase):
         widget = LabDashboardWindow()
         self.addCleanup(widget.close)
         return widget
+
+    def test_capture_picker_localizes_both_modes_without_changing_filter_patterns(self):
+        window = self.window()
+        window.source_path.setText("pending capture")
+        for code, folder, video, filters in (
+            ("pt", "Escolher pasta de imagens", "Escolher vídeo", ("Vídeos", "Todos os arquivos")),
+            ("fr", "Choisir un dossier d’images", "Choisir une vidéo", ("Vidéos", "Tous les fichiers")),
+            ("es", "Elegir carpeta de imágenes", "Elegir video", ("Videos", "Todos los archivos")),
+            ("ar", "اختيار مجلد الصور", "اختيار فيديو", ("ملفات الفيديو", "جميع الملفات")),
+        ):
+            with self.subTest(code=code):
+                window._change_language(code)
+                window.kind_combo.setCurrentIndex(window.kind_combo.findData("image-set"))
+                with patch.object(QFileDialog, "getExistingDirectory", return_value="") as picker:
+                    window.browse_source()
+                self.assertEqual(picker.call_args.args[1], folder)
+                window.kind_combo.setCurrentIndex(window.kind_combo.findData("video"))
+                with patch.object(QFileDialog, "getOpenFileName", return_value=("", "")) as picker:
+                    window.browse_source()
+                self.assertEqual(picker.call_args.args[1], video)
+                expected = f"{filters[0]} (*.mp4 *.avi *.mov *.mkv *.webm *.ogv);;{filters[1]} (*.*)"
+                self.assertEqual(picker.call_args.args[3], expected)
+                self.assertEqual(window.source_path.text(), "pending capture")
 
     def test_languages_relabel_controls_without_changing_import_arguments(self):
         window = self.window()

@@ -1879,10 +1879,13 @@ class LabDashboardWindow(QMainWindow):
     def browse_source(self) -> None:
         start_dir = str(self.preferences.get("last_source_directory") or "")
         if self.kind_combo.currentData() == "image-set":
-            path = QFileDialog.getExistingDirectory(self, "Image Set", start_dir)
+            path = QFileDialog.getExistingDirectory(self, localized_label(self.language, "Choose image folder"), start_dir)
         else:
+            video_filter = localized_label(self.language, "Videos")
+            all_filter = localized_label(self.language, "All files")
             path, _ = QFileDialog.getOpenFileName(
-                self, "Video Source", start_dir, "Videos (*.mp4 *.avi *.mov *.mkv *.webm *.ogv);;All files (*.*)"
+                self, localized_label(self.language, "Choose video"), start_dir,
+                f"{video_filter} (*.mp4 *.avi *.mov *.mkv *.webm *.ogv);;{all_filter} (*.*)",
             )
         if path:
             self.source_path.setText(path)

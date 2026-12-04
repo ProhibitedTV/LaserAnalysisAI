@@ -46,6 +46,8 @@ def control_hint(language: str, key: str, english: str) -> str:
 
 _LABELS = {
     "pt": {
+        "Choose image folder": "Escolher pasta de imagens", "Choose video": "Escolher vídeo",
+        "Videos": "Vídeos", "All files": "Todos os arquivos",
         "File": "Arquivo", "Appearance": "Aparência", "Accessibility": "Acessibilidade", "Help": "Ajuda",
         "Theme": "Tema", "Text size": "Tamanho do texto", "Language": "Idioma",
         "System language": "Idioma do sistema", "LaserLab dark": "LaserLab escuro",
@@ -93,6 +95,8 @@ _LABELS = {
         "Export Review Bundle": "Exportar pacote de revisão", "System Check": "Verificação do sistema",
     },
     "fr": {
+        "Choose image folder": "Choisir un dossier d’images", "Choose video": "Choisir une vidéo",
+        "Videos": "Vidéos", "All files": "Tous les fichiers",
         "File": "Fichier", "Appearance": "Apparence", "Accessibility": "Accessibilité", "Help": "Aide",
         "Theme": "Thème", "Text size": "Taille du texte", "Language": "Langue",
         "System language": "Langue du système", "LaserLab dark": "LaserLab sombre",
@@ -140,6 +144,8 @@ _LABELS = {
         "Export Review Bundle": "Exporter le dossier d’examen", "System Check": "Vérification du système",
     },
     "es": {
+        "Choose image folder": "Elegir carpeta de imágenes", "Choose video": "Elegir video",
+        "Videos": "Videos", "All files": "Todos los archivos",
         "File": "Archivo", "Appearance": "Apariencia", "Accessibility": "Accesibilidad", "Help": "Ayuda",
         "Theme": "Tema", "Text size": "Tamaño del texto", "Language": "Idioma",
         "Go to tab": "Ir a una pestaña", "This tab is not available at this step.": "Esta pestaña no está disponible en este paso.",
@@ -189,6 +195,8 @@ _LABELS = {
         "Export Support Bundle": "Exportar diagnóstico", "OCR reference fonts…": "Fuentes de referencia para OCR…",
     },
     "ar": {
+        "Choose image folder": "اختيار مجلد الصور", "Choose video": "اختيار فيديو",
+        "Videos": "ملفات الفيديو", "All files": "جميع الملفات",
         "File": "ملف", "Appearance": "المظهر", "Accessibility": "إمكانية الوصول", "Help": "مساعدة",
         "Theme": "السمة", "Text size": "حجم النص", "Language": "اللغة", "System language": "لغة النظام",
         "Go to tab": "الانتقال إلى تبويب", "This tab is not available at this step.": "هذا التبويب غير متاح في هذه الخطوة.",
