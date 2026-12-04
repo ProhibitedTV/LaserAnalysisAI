@@ -46,6 +46,8 @@ _LABELS = {
     "es": {
         "File": "Archivo", "Appearance": "Apariencia", "Accessibility": "Accesibilidad", "Help": "Ayuda",
         "Theme": "Tema", "Text size": "Tamaño del texto", "Language": "Idioma",
+        "Go to tab": "Ir a una pestaña", "This tab is not available at this step.": "Esta pestaña no está disponible en este paso.",
+        "Review unblinded": "Fuentes visibles", "Review complete": "Revisión completa",
         "System language": "Idioma del sistema", "LaserLab dark": "LaserLab oscuro", "Light": "Claro",
         "High contrast": "Alto contraste", "Blue / orange": "Azul / naranja",
         "Explain focused control": "Explicar el control seleccionado", "Control help": "Ayuda del control",
@@ -77,6 +79,8 @@ _LABELS = {
     "ar": {
         "File": "ملف", "Appearance": "المظهر", "Accessibility": "إمكانية الوصول", "Help": "مساعدة",
         "Theme": "السمة", "Text size": "حجم النص", "Language": "اللغة", "System language": "لغة النظام",
+        "Go to tab": "الانتقال إلى تبويب", "This tab is not available at this step.": "هذا التبويب غير متاح في هذه الخطوة.",
+        "Review unblinded": "المصادر ظاهرة", "Review complete": "اكتملت المراجعة",
         "Explain focused control": "شرح الخيار المحدد", "Control help": "شرح الخيار",
         "Use Tab to move to a control. Press F1 for its description.": "استخدم مفتاح Tab للتنقل. اضغط F1 لعرض شرح الخيار.",
         "Setup": "الإعداد", "Run": "التحليل", "Review": "المراجعة", "Compare": "المقارنة", "Export": "التصدير",

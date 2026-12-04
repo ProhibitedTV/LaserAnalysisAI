@@ -448,6 +448,12 @@ class LabDashboardWindow(QMainWindow):
         self.control_help_action.setShortcut("F1")
         self.control_help_action.triggered.connect(self._show_control_help)
         accessibility.addAction(self.control_help_action)
+        jump_menu = accessibility.addMenu("Go to tab")
+        for index, name in enumerate(("Setup", "Run", "Review", "Compare", "Export")):
+            jump = QAction(name, self)
+            jump.setShortcut(f"Ctrl+{index + 1}")
+            jump.triggered.connect(lambda _checked=False, target=index: self._jump_to_tab(target))
+            jump_menu.addAction(jump)
 
         help_menu = self.menuBar().addMenu("Help")
         walkthrough = QAction("First-time walkthrough", self)
@@ -578,7 +584,7 @@ class LabDashboardWindow(QMainWindow):
             for control in self.findChildren(kind):
                 if kind in (QGroupBox, QMenu):
                     self._language_sources.append((control.setTitle, control.title()))
-                else:
+                elif control not in (self.unblind_button, self.complete_review_button):
                     self._language_sources.append((control.setText, control.text()))
         for tabs in (self.tabs, self.setup_steps):
             for index in range(tabs.count()):
@@ -603,6 +609,7 @@ class LabDashboardWindow(QMainWindow):
         self.source_path.setLayoutDirection(Qt.LeftToRight)
         self.experiment_path.setLayoutDirection(Qt.LeftToRight)
         self._describe_controls()
+        self._apply_review_captions()
 
     def _change_language(self, choice: str) -> None:
         self.language_choice = normalize_language_choice(choice)
@@ -1165,6 +1172,7 @@ class LabDashboardWindow(QMainWindow):
         self.unblind_button = QPushButton("Unblind and compare")
         self.unblind_button.setObjectName("dangerButton")
         self.unblind_button.clicked.connect(self.unblind_review)
+        self._review_captions = ("Unblind and compare", "Mark review complete")
         self.complete_review_button = QPushButton("Mark review complete")
         self.complete_review_button.clicked.connect(self.mark_review_complete)
         self.font_summary_button = QPushButton("Font comparison summary")
@@ -1543,6 +1551,28 @@ class LabDashboardWindow(QMainWindow):
             self.status.showMessage("Display changed for this session. LaserLab could not save the choice.")
         else:
             self.status.showMessage(f"{APPEARANCE_LABELS[self.appearance]} theme; text {self.text_scale}%")
+
+    def _jump_to_tab(self, index: int) -> None:
+        if not self.tabs.isTabVisible(index) or not self.tabs.isTabEnabled(index):
+            self.status.showMessage(localized_label(self.language, "This tab is not available at this step."))
+            return
+        self.tabs.setCurrentIndex(index)
+        self._focus_tab_control(index)
+
+    def _focus_tab_control(self, index: int) -> None:
+        setup_fields = {
+            0: self.experiment_path, 1: self.source_path, 2: self.protocol_combo, 3: self.run_demo_button,
+        }
+        controls = (
+            setup_fields.get(self.setup_steps.currentIndex()), self.run_button, self.candidate_table,
+            self.session_compare_button, self.export_bundle_button,
+        )
+        target = controls[index]
+        if target is not None and target.isVisible() and target.isEnabled():
+            target.setFocus(Qt.TabFocusReason)
+            self.dashboard_scroll.ensureWidgetVisible(target)
+        else:
+            self.tabs.tabBar().setFocus(Qt.TabFocusReason)
 
     def _show_control_help(self) -> None:
         widget = QApplication.focusWidget()
@@ -2807,7 +2837,7 @@ class LabDashboardWindow(QMainWindow):
         self.run_log.append(f"Run complete: {run_record.get('run_id')}")
         self.run_log.append("Review sealed. Inspect candidates before unblinding.")
         self.refresh_review(silent=True)
-        self.tabs.setCurrentIndex(2)
+        self._jump_to_tab(2)
         self.status.showMessage("Analysis complete / blinded review locked")
 
     def _unblind_finished(self, report: dict[str, Any]) -> None:
@@ -2854,6 +2884,11 @@ class LabDashboardWindow(QMainWindow):
             for column, value in enumerate(values):
                 self.capture_table.setItem(row, column, QTableWidgetItem(str(value)))
 
+    def _apply_review_captions(self) -> None:
+        first, second = self._review_captions
+        self.unblind_button.setText(localized_label(self.language, first))
+        self.complete_review_button.setText(localized_label(self.language, second))
+
     def _populate_report(self, report: dict[str, Any]) -> None:
         if "experiment_purpose" in report:
             self.is_demo_experiment = report["experiment_purpose"] == "demo"
@@ -2870,9 +2905,12 @@ class LabDashboardWindow(QMainWindow):
         self._set_dynamic_property(self.review_state_label, "unblinded", "true" if unblinded else "false")
         review_complete = bool(report.get("review_session", {}).get("complete"))
         self.unblind_button.setEnabled(not unblinded and review_complete)
-        self.unblind_button.setText("Review unblinded" if unblinded else "Unblind and compare")
         self.complete_review_button.setEnabled(not unblinded and not review_complete)
-        self.complete_review_button.setText("Review complete" if review_complete else "Mark review complete")
+        self._review_captions = (
+            "Review unblinded" if unblinded else "Unblind and compare",
+            "Review complete" if review_complete else "Mark review complete",
+        )
+        self._apply_review_captions()
         self.tabs.setTabVisible(0, unblinded)
         self.tabs.setTabVisible(1, unblinded)
         self.include_media.setEnabled(unblinded)
