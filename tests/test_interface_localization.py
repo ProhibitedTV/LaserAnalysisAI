@@ -3,11 +3,11 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import QRect, Qt
 from PyQt5.QtWidgets import QApplication, QScrollArea
 
 from gui.lab_dashboard import LabDashboardWindow
@@ -72,6 +72,18 @@ class InterfaceLocalizationTests(unittest.TestCase):
         self.assertIn("carpeta", window.kind_combo.accessibleDescription().lower())
         self.assertEqual(self.window().language, "es")
 
+
+    def test_saved_large_text_first_window_fits_small_desktop(self):
+        screen = Mock()
+        screen.availableGeometry.return_value = QRect(0, 0, 1024, 768)
+        with patch.object(LabDashboardWindow, "screen", return_value=screen):
+            window = LabDashboardWindow(preferences={"text_scale": 150, "interface_language": "ar"})
+        self.addCleanup(window.close)
+        window.show()
+        self.app.processEvents()
+        self.assertLessEqual(window.width(), 1000)
+        self.assertLessEqual(window.height(), 720)
+        self.assertTrue(window.menuBar().isVisible())
 
     def test_larger_text_can_scroll_on_a_small_window_in_both_directions(self):
         for language in ("en", "es", "ar"):

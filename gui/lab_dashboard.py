@@ -361,10 +361,18 @@ class LabDashboardWindow(QMainWindow):
         self._apply_style()
         self._load_fixtures()
         self._protocol_changed()
+        screen = self.screen()
+        if screen is None:
+            self.resize(1420, 900)
+        else:
+            work_area = screen.availableGeometry()
+            # Leave room for window decorations on small displays. The
+            # dashboard scroll area keeps the remaining controls reachable.
+            self.resize(min(1420, max(1, work_area.width() - 24)),
+                        min(900, max(1, work_area.height() - 48)))
 
     def _build_ui(self) -> None:
         self.setWindowTitle("LaserLab Community Science")
-        self.resize(1420, 900)
 
         file_menu = self.menuBar().addMenu("File")
         open_report = QAction("Open Latest Report", self)
