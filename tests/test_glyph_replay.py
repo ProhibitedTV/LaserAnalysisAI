@@ -11,7 +11,8 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PIL import Image, ImageDraw
-from PyQt5.QtWidgets import QApplication, QFileDialog, QInputDialog
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QApplication, QFileDialog, QInputDialog, QWidget
 
 from gui.glyph_replay import GlyphReplayDialog
 from gui.lab_dashboard import LabDashboardWindow
@@ -201,6 +202,33 @@ class GlyphReplayTests(unittest.TestCase):
         finally:
             results.write_bytes(before_results)
             manifest_path.write_bytes(before_manifest)
+
+    def test_preview_languages_translate_the_gallery_without_changing_evidence(self):
+        report, previews = glyph_replay(self.discovery, self.holdout, with_previews=True, **self.ref)
+        before = json.dumps(report, sort_keys=True)
+        parent = QWidget()
+        self.addCleanup(parent.close)
+        for code, source, close in (
+            ("es", "Fuente de verificación", "Cerrar"),
+            ("fr", "Source de vérification", "Fermer"),
+            ("pt", "Fonte de verificação", "Fechar"),
+            ("ar", "مصدر عينة التحقق", "إغلاق"),
+            ("unsupported", "Holdout source", "Close"),
+        ):
+            with self.subTest(code=code):
+                parent.language = code
+                dialog = GlyphReplayDialog(report, previews, parent)
+                self.addCleanup(dialog.close)
+                self.assertEqual(dialog.close_button.text(), close)
+                self.assertEqual(dialog.table.horizontalHeaderItem(0).text(), source)
+                expected = Qt.RightToLeft if code == "ar" else Qt.LeftToRight
+                self.assertEqual(dialog.layoutDirection(), expected)
+                value = next(candidate["foreground_iou"] for row in report["groups"].values() for candidate in row["closest"])
+                self.assertEqual(dialog.table.item(0, 4).text(), f"{value:.3f}")
+                self.assertEqual(dialog.table.currentRow(), 0)
+                self.assertTrue(all(label.accessibleName() and label.pixmap() and not label.pixmap().isNull()
+                                    for label in dialog.preview_labels))
+        self.assertEqual(json.dumps(report, sort_keys=True), before)
 
     def test_desktop_button_opens_gallery_with_separate_labels_and_thumbnails(self):
         window = LabDashboardWindow(preferences={"brand_font_variant": "system", "recent_experiments": []})
