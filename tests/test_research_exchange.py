@@ -34,7 +34,8 @@ class ExchangeTests(unittest.TestCase):
         self.experiment = self.root / "PRIVATE-experiment"
         self.output = self.root / "exchange.json"
         self.run = synthetic_run(1)
-        self.run.update(run_id="selected", subjective_reports=[{"story": "PRIVATE story"}], review_annotations={"name": "PRIVATE reviewer"},
+        self.run["run_id"] = "selected"
+        self.run.update(subjective_reports=[{"story": "PRIVATE story"}], review_annotations={"name": "PRIVATE reviewer"},
                         review_session={"complete": True}, laserlab_version="0.8.2")
         self.run["analysis_configuration"]["ocr_engines"] = [["PRIVATE engine path", "PRIVATE key", True]]
         for result in self.run["results"]:
@@ -325,6 +326,7 @@ class ExchangeTests(unittest.TestCase):
                 self.assertIsNone(findings["permutation_p_value"])
             self.assertIsNone(findings["candidate_fdr"])
         self.run = synthetic_run(1)
+        self.run["run_id"] = "selected"
         self.run["pre_run_quality"] = {"status": "mismatch", "requires_exploratory": True}
         self.save()
         document = prepare_exchange(self.experiment)["document"]
