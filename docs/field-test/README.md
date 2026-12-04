@@ -42,7 +42,24 @@ with their exact `.pgm` filenames (without an added `.txt` suffix) in the
 extracted release folder. Both files should begin with `P2` and describe a
 64 × 64 image. If the file starts with HTML or is not found, fix the
 download or filename before diagnosing OCR. Use a terminal opened in the
-same folder.
+same folder. If you cannot write there, keep the images in a separate folder.
+Pass the full path to the bundled executable and the full path to the image.
+Quote paths with spaces; in PowerShell, put `&` before a quoted executable
+path. For example, with the named files in these example folders:
+
+```powershell
+& "C:\LaserLab 0.9.9\LaserLabCLI.exe" font-ocr --image "C:\Field fixtures\blank.pgm" --variant all
+```
+
+```sh
+"$HOME/LaserLab 0.9.9/LaserLabCLI" font-ocr --image "$HOME/Field fixtures/blank.pgm" --variant all
+```
+
+Use your own folder paths. Keep the whole extracted package together; don't
+copy just the executable. Calling it by its full path also avoids accidentally
+testing an older CLI from your PATH.
+
+For images saved next to the executable, use these shorter commands.
 
 Windows PowerShell:
 
@@ -112,7 +129,11 @@ Open **Help > System Check** in the copy of LaserLab you actually ran. Share
 the **Build** and **Source revision**, and say whether the result came from
 LaserLab Desktop, the bundled CLI, or a separate bot. If the app does not show
 both values, use the `BUILD-INFO.json` from that copy's extracted folder, not
-the version number on a download page. If a newer report has an **Analysis build** line, use it to identify that run. If it says the revision was not recorded, don't substitute the build that merely opened the report.
+the version number on a download page. If your build offers **Copy build
+details**, it copies only the version and build identity. Review the text
+before sharing; the button doesn't send anything. If a newer report has an
+**Analysis build** line, use it to identify that run. If it says the revision
+was not recorded, don't substitute the build that merely opened the report.
 
 If you already have a report open, look at **Experimental font comparisons by
 source class**. Rows with attempts, including abstentions, show that the
