@@ -4,6 +4,7 @@ from __future__ import annotations
 LANGUAGE_CHOICES = {
     "en": "English",
     "system": "System language",
+    "de": "Deutsch (Vorschau)",
     "es": "Español (vista previa)",
     "fr": "Français (aperçu)",
     "pt": "Português do Brasil (prévia)",
@@ -45,6 +46,67 @@ def control_hint(language: str, key: str, english: str) -> str:
 
 
 _LABELS = {
+    "de": {
+        "First-time walkthrough": "Erste Schritte", "Close": "Schließen",
+        "File": "Datei", "Appearance": "Darstellung", "Accessibility": "Barrierefreiheit", "Help": "Hilfe",
+        "Theme": "Farbschema", "Text size": "Textgröße", "Language": "Sprache",
+        "System language": "Systemsprache", "LaserLab dark": "LaserLab dunkel", "Light": "Hell",
+        "High contrast": "Hoher Kontrast", "Blue / orange": "Blau / Orange", "Go to tab": "Zum Tab wechseln",
+        "This tab is not available at this step.": "Dieser Tab ist in diesem Schritt nicht verfügbar.",
+        "First-time walkthrough": "Erste Schritte", "Close": "Schließen",
+        "Explain focused control": "Ausgewähltes Bedienelement erklären", "Control help": "Hilfe zum Bedienelement",
+        "Use Tab to move to a control. Press F1 for its description.":
+            "Mit der Tabulatortaste wechseln Sie zum nächsten Bedienelement. F1 zeigt die Beschreibung.",
+        "Setup": "Einrichtung", "Run": "Analyse", "Review": "Prüfung", "Compare": "Vergleichen", "Export": "Export",
+        "1  Experiment": "1  Experiment", "2  Add Capture": "2  Aufnahme hinzufügen",
+        "3  Analysis Plan": "3  Analyseplan", "Demo": "Demo", "Start": "Start",
+        "Run bundled demo": "Mitgelieferte Demo starten", "Analyze my footage": "Eigene Aufnahmen analysieren",
+        "Try your own footage": "Mit eigenen Aufnahmen testen",
+        "Open existing experiment": "Gespeichertes Experiment öffnen", "How it works": "So funktioniert es",
+        "Explore Veilbreak protocols": "Veilbreak-Protokolle ansehen",
+        "Explore recorded laser patterns": "Aufgezeichnete Lasermuster ansehen",
+        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
+            "Sehen Sie, was die Bildanalyse in Laseraufnahmen findet, und vergleichen Sie die Ergebnisse mit einer ähnlichen Kontrollaufnahme. Programmieren oder Anmelden ist nicht nötig.",
+        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
+            "Neu hier? Die mitgelieferte Demo braucht keine eigenen Aufnahmen. Für einen eigenen Test fügen Sie ein Laservideo und ein Vergleichsvideo hinzu, das mit derselben Kamera unter gleichen Bedingungen aufgenommen wurde.",
+        "Experiment": "Experiment", "Directory": "Ordner", "Create / Open": "Erstellen / öffnen",
+        "Continue to Add Capture": "Weiter zur Aufnahme",
+        "Choose your recording": "Aufnahme auswählen", "&Video or image folder": "&Video oder Bilderordner",
+        "Recording &type": "Aufnahme&typ", "What is this &recording?": "&Rolle der Aufnahme",
+        "Browse": "Durchsuchen", "Add Capture": "Aufnahme hinzufügen", "video": "Video", "image-set": "Bilderordner",
+        "Laser recording": "Laseraufnahme", "Matched comparison (same setup)": "Passende Kontrollaufnahme (gleicher Aufbau)",
+        "Other comparison": "Andere Vergleichsaufnahme", "Camera / sensor noise": "Kamera- / Sensorrauschen",
+        "Synthetic positive test": "Synthetischer Positivtest", "Synthetic negative test": "Synthetischer Negativtest",
+        "Capture essentials": "Angaben zur Aufnahme", "Footage type": "Inhalt der Aufnahme",
+        "Show advanced capture details": "Weitere Aufnahmeoptionen anzeigen",
+        "Hide advanced capture details": "Weitere Aufnahmeoptionen ausblenden",
+        "Choose image folder": "Bilderordner auswählen", "Choose video": "Video auswählen",
+        "Videos": "Videos", "All files": "Alle Dateien",
+        "Recording ready. Add the laser recording to compare.": "Die Aufnahme ist bereit. Fügen Sie die Laseraufnahme zum Vergleich hinzu.",
+        "Laser recording ready. Next, add a matched comparison recording.":
+            "Die Laseraufnahme ist bereit. Fügen Sie als Nächstes eine passende Kontrollaufnahme hinzu.",
+        "Both recordings are ready. Next, check Pair Quality and choose an Analysis Plan. One pair remains descriptive.":
+            "Beide Aufnahmen sind bereit. Prüfen Sie das Aufnahmepaar und wählen Sie einen Analyseplan. Ein einzelnes Paar erlaubt nur eine beschreibende Auswertung.",
+        "Run Analysis": "Analyse starten", "Check pair quality": "Aufnahmepaar prüfen", "Save Analysis Plan": "Analyseplan speichern",
+        "Mark review complete": "Prüfung abschließen", "Unblind and compare": "Quellen aufdecken und vergleichen",
+        "Review unblinded": "Quellen aufgedeckt", "Review complete": "Prüfung abgeschlossen",
+        "Reveal sources?": "Quellen aufdecken?", "Reveal sources": "Quellen aufdecken", "Cancel": "Abbrechen",
+        "This shows which recordings the results came from and runs the comparison. You cannot hide the sources again for this run.":
+            "Die Quellen der Ergebnisse werden angezeigt und verglichen. Sie lassen sich für diese Auswertung nicht erneut verbergen.",
+        "Blind review marked complete": "Blindprüfung abgeschlossen.",
+        "Include source media": "Originalaufnahmen einschließen",
+        "Export Review Bundle": "Prüfpaket exportieren", "System Check": "Systemprüfung",
+        "Choose a source path before adding a capture.":
+            "Wählen Sie ein Video oder einen Bilderordner, bevor Sie eine Aufnahme hinzufügen.",
+        "LaserLab could not load its image and video tools. No capture was added. Open Help > System Check and review the Troubleshooting guide for your installation.":
+            "LaserLab konnte die Bild- und Videowerkzeuge nicht laden. Es wurde keine Aufnahme hinzugefügt. Öffnen Sie Hilfe > Systemprüfung und lesen Sie den Troubleshooting guide.",
+        "The image and video tools did not respond. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "Die Bild- und Videowerkzeuge haben nicht reagiert. Es wurde keine Aufnahme hinzugefügt. Versuchen Sie es erneut. Falls das Problem bestehen bleibt, öffnen Sie Hilfe > Systemprüfung.",
+        "LaserLab could not check its image and video tools. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "LaserLab konnte die Bild- und Videowerkzeuge nicht prüfen. Es wurde keine Aufnahme hinzugefügt. Versuchen Sie es erneut. Falls das Problem bestehen bleibt, öffnen Sie Hilfe > Systemprüfung.",
+        "Try Help > System Check or Export Support Bundle. Review diagnostics before sharing; Help > Troubleshooting guide has recovery steps.":
+            "Öffnen Sie Hilfe > Systemprüfung oder Export Support Bundle. Prüfen Sie die Diagnosedaten vor der Weitergabe. Der Troubleshooting guide im Hilfemenü erklärt mögliche Lösungen.",
+    },
     "pt": {
         "Close": "Fechar",
         "First-time walkthrough": "Guia para começar",
@@ -280,6 +342,25 @@ _LABELS = {
 }
 
 _HINTS = {
+    "de": {
+        "home_demo_button": "Probieren Sie LaserLab mit den mitgelieferten Clips aus. Eigene Aufnahmen werden nicht verwendet.",
+        "home_analyze_button": "Bereiten Sie ein Experiment mit einem Video oder Bilderordner auf diesem Gerät vor.",
+        "home_open_button": "Öffnen Sie einen Ordner, der bereits ein gespeichertes Experiment enthält.",
+        "home_walkthrough_button": "Lesen Sie eine kurze Anleitung von der Einrichtung bis zu den Ergebnissen.",
+        "experiment_path": "Wählen Sie einen Speicherordner für das Experiment, getrennt von den Originaldateien.",
+        "source_path": "Wählen Sie ein Video oder einen Bilderordner. Die Originaldateien bleiben unverändert.",
+        "kind_combo": "Wählen Sie Video für eine Videodatei oder Bilderordner für einzelne Bilder.",
+        "label_combo": "Geben Sie die Rolle der Aufnahme an. Die Rollen bleiben bei der Blindprüfung verborgen.",
+        "footage_class_combo": "Geben Sie an, was auf der Aufnahme zu sehen ist. Zum Üben wählen Sie eine Testaufnahme.",
+        "add_capture_button": "Fügt die Aufnahme mit den angezeigten Einstellungen hinzu, ohne die Analyse zu starten.",
+        "run_button": "Analysiert die Bilder nach dem gespeicherten Plan. Die Quellen bleiben zunächst verborgen.",
+        "pair_quality_button": "Prüft das Aufnahmepaar auf Unterschiede und fehlende Angaben.",
+        "complete_review_button": "Schließt die erste Prüfung ab, ohne die Quellen aufzudecken.",
+        "unblind_button": "Zeigt, aus welchen Aufnahmen die Ergebnisse stammen. Schließen Sie zuerst die Prüfung ab.",
+        "export_bundle_button": "Speichert eine ZIP-Datei auf diesem Gerät, ohne etwas hochzuladen.",
+        "include_media": "Fügt Originalaufnahmen nach dem Aufdecken der Quellen hinzu. Lassen Sie das Feld sonst leer.",
+        "system_check_button": "Zeigt die verwendete Version und prüft, welche optionalen Werkzeuge verfügbar sind.",
+    },
     "pt": {
         "experiment_path": "Escolha onde salvar o experimento. Use uma pasta diferente da pasta dos arquivos originais.",
         "source_path": "Indique um vídeo ou uma pasta de imagens. Os arquivos originais não serão alterados.",

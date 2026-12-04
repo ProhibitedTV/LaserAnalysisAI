@@ -39,6 +39,7 @@ class InterfaceLocalizationTests(unittest.TestCase):
         window = self.window()
         for code, title, close in (
             ("pt", "Guia para começar", "Fechar"),
+            ("de", "Erste Schritte", "Schließen"),
             ("fr", "Guide de démarrage", "Fermer"),
             ("es", "Guía para empezar", "Cerrar"),
             ("ar", "دليل البدء", "إغلاق"),
@@ -65,6 +66,7 @@ class InterfaceLocalizationTests(unittest.TestCase):
         window = self.window()
         for code, expected in (
             ("pt", "Escolha um vídeo ou uma pasta"),
+            ("de", "Wählen Sie ein Video"),
             ("fr", "Choisissez une vidéo"),
             ("es", "Elige un video"),
             ("ar", "اختر فيديو أو مجلد صور"),
@@ -85,6 +87,7 @@ class InterfaceLocalizationTests(unittest.TestCase):
         window.source_path.setText("pending capture")
         for code, folder, video, filters in (
             ("pt", "Escolher pasta de imagens", "Escolher vídeo", ("Vídeos", "Todos os arquivos")),
+            ("de", "Bilderordner auswählen", "Video auswählen", ("Videos", "Alle Dateien")),
             ("fr", "Choisir un dossier d’images", "Choisir une vidéo", ("Vidéos", "Tous les fichiers")),
             ("es", "Elegir carpeta de imágenes", "Elegir video", ("Videos", "Todos los archivos")),
             ("ar", "اختيار مجلد الصور", "اختيار فيديو", ("ملفات الفيديو", "جميع الملفات")),
@@ -112,6 +115,7 @@ class InterfaceLocalizationTests(unittest.TestCase):
             ("es", "carpeta de imágenes", Qt.LeftToRight),
             ("fr", "dossier d’images", Qt.LeftToRight),
             ("pt", "pasta de imagens", Qt.LeftToRight),
+            ("de", "Bilderordner", Qt.LeftToRight),
             ("ar", "مجلد صور", Qt.RightToLeft),
             ("en", "image-set", Qt.LeftToRight),
         ):
@@ -137,6 +141,7 @@ class InterfaceLocalizationTests(unittest.TestCase):
         self.assertEqual(resolved_language("system", "ar-EG"), "ar")
         self.assertEqual(resolved_language("system", "fr_CA"), "fr")
         self.assertEqual(resolved_language("system", "pt_BR"), "pt")
+        self.assertEqual(resolved_language("system", "de_AT"), "de")
         self.assertEqual(resolved_language("system", "is_IS"), "en")
         self.assertEqual(label("es", "Not localized yet"), "Not localized yet")
         self.assertEqual(control_hint("ar", "nonexistent", "English hint"), "English hint")

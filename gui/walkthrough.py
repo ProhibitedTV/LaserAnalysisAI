@@ -5,6 +5,15 @@ from PyQt5.QtWidgets import QDialog, QDialogButtonBox, QPlainTextEdit, QVBoxLayo
 from laserlab.localization import label, right_to_left
 
 _STEPS = {
+    "de": (
+        "Willkommen bei LaserLab!",
+        "Üben Sie mit den öffentlichen Videos aus der mitgelieferten Demo. Diese Clips sind keine passenden wissenschaftlichen Kontrollaufnahmen.",
+        "Wählen Sie Eigene Aufnahmen analysieren, um ein eigenes Video zu prüfen. LaserLab öffnet einen lokalen Experimentordner und lässt Sie eine Aufnahme auswählen.",
+        "Fügen Sie eine passende Kontrollaufnahme mit ähnlichem Kameraaufbau hinzu. Ein auffälliges Muster kann ein gewöhnliches Artefakt sein. Ein einzelnes Paar erlaubt nur eine beschreibende Auswertung. Zusätzliche Bilder sind keine neuen Experimente. Statistische Vergleiche benötigen geeignete Bedingungen und mindestens fünf vorher festgelegte, unabhängig aufgenommene Paare.",
+        "Wählen und starten Sie einen Analyseplan. Prüfen Sie die vorgeschlagenen Formen, bevor Sie aufdecken, aus welchen Aufnahmen sie stammen.",
+        "Ein Messwert oder Textfragment beweist weder eine Nachricht noch ihre Herkunft. Auch das Ausbleiben eines Befunds ist nützlich. Das Teilen von Ergebnissen ist freiwillig.",
+        "Halten Sie Laserstrahlen von Augen und spiegelnden Flächen fern. Ein Veilbreak-Konto, ein API-Schlüssel oder Programmierkenntnisse sind nicht nötig.",
+    ),
     "en": (
         "Welcome to LaserLab!",
         "Run the bundled demo to practice with public videos. These clips are not matched scientific controls.",
