@@ -58,7 +58,6 @@ from laserlab.report import font_control_html, pair_quality_html
 from laserlab.replication import comparison_html
 from laserlab.catalog_cache import CatalogCache, refresh_catalog, open_saved_catalog
 from laserlab.diagnostics import (
-    build_info_lines,
     collect_diagnostics,
     configure_logging,
     export_support_bundle as write_support_bundle,
@@ -1765,6 +1764,7 @@ class LabDashboardWindow(QMainWindow):
         self._open_existing_path(experiment_dir)
 
     def show_system_check(self) -> None:
+        from laserlab.diagnostics import build_info_lines
         from .system_check import SystemCheckDialog
 
         try:
