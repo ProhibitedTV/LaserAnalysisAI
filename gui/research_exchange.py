@@ -13,6 +13,21 @@ from PyQt5.QtWidgets import (
 
 # Only the review controls are translated. The exact JSON remains unchanged.
 _REVIEW_COPY = {
+    "de": {
+        "title": "Lokalen Ergebnisaustausch prüfen",
+        "note": "Prüfen Sie die JSON-Vorschau und die Vorgaben zu Einwilligung, Datenschutz und Quellenangaben. Die Datei bleibt auf diesem Gerät und wird nicht an Veilbreak gesendet. Optionen und Ergebnisse können Rückschlüsse auf die Aufnahme zulassen.",
+        "hashes": "Datei-Prüfsummen einschließen",
+        "hash_help": "Prüfsummen können dieselbe Aufnahme in verschiedenen Exporten erkennbar machen. Aktivieren Sie die Option nur bei Bedarf.",
+        "reference": "Optionaler Verweis auf die Community",
+        "no_reference": "Kein Community-Verweis",
+        "document": "JSON-Daten, die gespeichert werden",
+        "document_help": "Schreibgeschützte Vorschau. Beim Speichern wird nur eine lokale Datei erstellt, ohne etwas zu senden.",
+        "privacy": "Ich habe genau diese Vorschau geprüft.",
+        "privacy_help": "Bestätigen Sie, dass Sie diese Vorschau und die Vorgaben zu Einwilligung, Datenschutz und Quellenangaben geprüft haben.",
+        "save": "Speichern", "cancel": "Abbrechen",
+        "review": "Nach einer Änderung müssen Sie die Vorschau erneut prüfen. Die Originaldateien bleiben unverändert.",
+        "error": "Die Vorschau konnte nicht aktualisiert werden. Schließen Sie sie und prüfen Sie den Stand der Auswertung.",
+    },
     "es": {
         "title": "Revisar el intercambio local",
         "note": "Revisa el JSON que se guardará y los requisitos de consentimiento, privacidad y atribución. El archivo se guarda en este equipo: no se envía a Veilbreak. Las opciones y los resultados pueden revelar información.",

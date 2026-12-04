@@ -63,7 +63,7 @@ class ExchangeGuiTests(unittest.TestCase):
         self.addCleanup(parent.close)
         original = ResearchExchangeDialog(self.preview(), Mock())
         self.addCleanup(original.close)
-        for language, save in (("es", "Guardar"), ("fr", "Enregistrer"), ("pt", "Salvar"), ("ar", "حفظ")):
+        for language, save in (("de", "Speichern"), ("es", "Guardar"), ("fr", "Enregistrer"), ("pt", "Salvar"), ("ar", "حفظ")):
             with self.subTest(language=language):
                 parent.language = language
                 dialog = ResearchExchangeDialog(self.preview(), Mock(return_value=self.preview()), parent)
