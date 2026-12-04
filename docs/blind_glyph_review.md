@@ -4,7 +4,7 @@ Run from a source checkout of this prototype with the project dependencies insta
 
 ## Desktop handoff
 
-1. Run `python -m gui.blind_glyph_review_demo`.
+1. Run `python -m gui.blind_glyph_review_demo`. It uses the computer language if supported, otherwise English. To override for one session, add `--language es`, `fr`, `pt` (Brazilian Portuguese), `ar`, or `en`.
 2. Have the first reviewer work alone. Click **Start my review**. On each crop, draw and **Submit sketch**, choose **Nothing** if you see no mark, or choose **Unsure** if you cannot choose confidently. **Undo stroke** and **Clear sketch** do not submit answers.
 3. At the handoff screen, let the second reviewer take over without discussing the crops or responses. The crop and drawing are cleared for handoff. This demo has two reviewers.
 4. Read the table only after both reviews finish. It shows response counts and sketch overlap, not names or raw drawings.

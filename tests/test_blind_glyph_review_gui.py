@@ -15,6 +15,29 @@ class BlindGlyphReviewGUITests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_localized_answers_preserve_separate_choices_and_hidden_handoff(self):
+        for lang, nothing, unsure in (
+            ("es", "Nada", "No estoy seguro"), ("fr", "Rien", "Incertain"),
+            ("pt", "Nada", "Não tenho certeza"), ("ar", "لا شيء", "غير متأكد"),
+        ):
+            with self.subTest(lang=lang):
+                window = BlindGlyphReviewDemo(lang)
+                self.addCleanup(window.close)
+                window.show()
+                self.assertEqual(window.nothing.text(), nothing)
+                self.assertEqual(window.unsure.text(), unsure)
+                self.assertEqual(window.layoutDirection(), Qt.RightToLeft if lang == "ar" else Qt.LeftToRight)
+                for button in (window.nothing, window.unsure):
+                    window.begin.click()
+                    for _ in range(3):
+                        button.click()
+                    self.assertTrue(window.canvas.isHidden())
+                    self.assertFalse(window.canvas.crop)
+                    self.assertEqual(window.summary.isHidden(), button is window.nothing)
+                self.assertEqual(window.summary.rowCount(), 3)
+                for row in range(3):
+                    self.assertEqual([window.summary.item(row, col).text() for col in (1, 2, 3)], ["0", "1", "1"])
+
     def test_reviewers_handoff_without_crops_responses_or_report(self):
         window = BlindGlyphReviewDemo()
         window.show()
