@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from PyQt5.QtCore import QThread, Qt, QUrl, pyqtSignal
+from PyQt5.QtCore import QLocale, QThread, Qt, QUrl, pyqtSignal
 from PyQt5.QtGui import QCloseEvent, QDesktopServices, QFont, QFontDatabase, QPixmap
 from PyQt5.QtWidgets import (
     QAction,
@@ -30,6 +30,7 @@ from PyQt5.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QProgressBar,
@@ -65,8 +66,10 @@ from laserlab.diagnostics import (
 )
 from laserlab.fixtures import list_fixtures
 from laserlab.manifest import latest_run_dir, load_manifest
+from laserlab.localization import (LANGUAGE_CHOICES, control_hint, is_translatable_label, label as localized_label,
+                                   normalize_language_choice, resolved_language, right_to_left)
 from laserlab.preferences import (load_preferences, remember_experiment, set_brand_font_variant as save_brand_font_variant,
-                                  set_accessibility_preferences, set_last_source_directory, set_veilbreak_cache_enabled)
+                                  set_accessibility_preferences, set_interface_language, set_last_source_directory, set_veilbreak_cache_enabled)
 from laserlab.runtime import default_experiments_dir
 from laserlab.theme import (APPEARANCE_LABELS, TEXT_SCALES, badge_strip_html, dashboard_stylesheet, evidence_tone,
                             normalize_appearance, normalize_text_scale, quality_checklist_html)
@@ -346,6 +349,8 @@ class LabDashboardWindow(QMainWindow):
         self.appearance = normalize_appearance(self.preferences.get("appearance"))
         self.text_scale = normalize_text_scale(self.preferences.get("text_scale"))
         self._last_quality_lines = None
+        self.language_choice = normalize_language_choice(self.preferences.get("interface_language"))
+        self.language = resolved_language(self.language_choice, QLocale.system().name())
         self.protocol_presets = app_api.list_protocol_presets()
         self.brand_font_variant = self.preferences.get("brand_font_variant", "classic")
         if self.brand_font_variant != "system" and self.brand_font_variant not in BRAND_FONT_VARIANTS:
@@ -427,6 +432,17 @@ class LabDashboardWindow(QMainWindow):
             action.triggered.connect(lambda _checked=False, value=size: self._change_accessibility(text_scale=value))
             self.text_size_actions.addAction(action)
             sizes.addAction(action)
+        languages = accessibility.addMenu("Language")
+        self.language_actions = QActionGroup(self)
+        self.language_actions.setExclusive(True)
+        for key, name in LANGUAGE_CHOICES.items():
+            action = QAction(name, self)
+            action.setData(key)
+            action.setCheckable(True)
+            action.setChecked(key == self.language_choice)
+            action.triggered.connect(lambda _checked=False, value=key: self._change_language(value))
+            self.language_actions.addAction(action)
+            languages.addAction(action)
         accessibility.addSeparator()
         self.control_help_action = QAction("Explain focused control", self)
         self.control_help_action.setShortcut("F1")
@@ -481,70 +497,123 @@ class LabDashboardWindow(QMainWindow):
         self.demo_banner.setVisible(False)
         central_layout.addWidget(self.demo_banner)
         central_layout.addWidget(self.tabs)
-        self.setCentralWidget(central)
+        # Large text and long translated labels must not force the window
+        # wider than the display. Keep every tab reachable through scrolling.
+        self.dashboard_scroll = QScrollArea()
+        self.dashboard_scroll.setWidgetResizable(True)
+        self.dashboard_scroll.setAccessibleName("Dashboard content")
+        self.dashboard_scroll.setWidget(central)
+        self.setCentralWidget(self.dashboard_scroll)
 
         self.status = QStatusBar()
         self.setStatusBar(self.status)
         self.status.showMessage(f"Ready / LaserLab v{__version__}")
-        self._describe_controls()
+        self._capture_language_sources()
+        self._apply_language()
 
     def _describe_controls(self) -> None:
         """Use the same plain-language help for hover and assistive tools."""
-        for widget, hint in (
-            (self.home_demo_button, "Try the app with included sample clips. It does not use your recordings."),
-            (self.home_analyze_button, "Set up an experiment using a video or a folder of images on this device."),
-            (self.home_open_button, "Open a folder that already contains a saved LaserLab experiment."),
-            (self.home_walkthrough_button, "See a short explanation of the steps from setup to results."),
-            (self.experiment_path, "Choose where LaserLab saves this experiment. Pick a separate folder from your original images."),
-            (self.source_path, "Choose one video or a folder that contains the images you want to check."),
-            (self.kind_combo, "Pick Video for a movie file or Image set for a folder of still images."),
-            (self.label_combo, "Say what this recording is for. A matched comparison is a separate recording made under similar conditions. These labels stay hidden during blind review."),
-            (self.footage_class_combo, "Describe what the recording shows. Choose a fixture type for a practice or calibration sample."),
-            (self.wavelength_nm, "Record the laser wavelength from the label or documentation, in nanometres. Leave it at Unknown if unsure."),
-            (self.safety_ack_check, "Mark this only if you already reviewed safety. This box records your review; it does not check the equipment."),
-            (self.sampling_profile, "Choose a starting point for how many frames to keep. Quick uses fewer frames; wider checks use more time and storage."),
-            (self.all_frames, "Try every frame instead of skipping frames. The frame limit can still stop the import."),
-            (self.frame_interval, "When skipping frames, use every Nth frame. For example, 5 keeps one out of every five frames."),
-            (self.max_frames, "Stop after this many imported frames. To remove the limit, choose All frames and set this to zero."),
-            (self.deduplicate_frames, "Skip frames that look almost the same to save space. Different frames from one video are still one recording."),
-            (self.add_capture_button, "Add this recording to the current experiment with the settings shown above. This does not run the analysis."),
-            (self.capture_advanced_button, "Show optional details about how the recording was made and how frames are selected."),
-            (self.protocol_combo, "Choose what kind of pattern to look for. The description below explains each choice."),
-            (self.protocol_advanced_button, "Show optional settings for what to measure and which part of the image to check."),
-            (self.primary_metric_combo, "Choose the main number used to compare results, such as pattern strength or text-like shapes. A high score is not proof of a message."),
-            (self.preprocessing_intensity, "Choose how many ways to adjust the image before checking it. Wide tries more adjustments and takes longer."),
-            (self.control_generation, "Choose whether the app makes extra test images for comparison. They do not replace a separate matched recording."),
-            (self.frame_sampling_mode, "Choose how video frames are picked: at regular intervals, when the scene changes, or one by one."),
-            (self.roi_enabled, "Check only a rectangle inside each image. Leave this off to check the whole image."),
-            (self.roi_x, "Where the rectangle starts, in pixels from the left edge."),
-            (self.roi_y, "Where the rectangle starts, in pixels from the top edge."),
-            (self.roi_w, "Width of the selected rectangle, in pixels."),
-            (self.roi_h, "Height of the selected rectangle, in pixels."),
-            (self.apply_protocol_button, "Save these analysis choices for this experiment. This does not start a run."),
-            (self.profile_combo, "Choose how many versions of each image to check. Wide tries more; Auto follows the preset."),
-            (self.blind_seed, "Use the same number with the same inputs if you want to repeat the hidden-label shuffle."),
-            (self.pair_quality_button, "Check for missing details or differences between the recording and its comparison before running."),
-            (self.run_button, "Check the images using the saved plan. The app hides which recording each result came from until you reveal it."),
-            (self.review_family_filter, "Show only one kind of pattern in the results list. This does not change the analysis."),
-            (self.review_variant_filter, "Show results from one way of preparing the images. Choose All to see every version."),
-            (self.review_ocr_filter, "Filter the list by whether the text reader returned anything. Text output can be wrong; no output does not mean no pattern."),
-            (self.review_min_score, "Hide results below this score. This changes the list, not the analysis; the score is not a probability."),
-            (self.review_min_persistence, "Hide results that show up less consistently across frames. Repeated frames do not count as separate recordings."),
-            (self.show_processed_overlay, "Draw boxes around areas the app flagged, without changing the saved image."),
-            (self.show_crop_overlay, "Show a close-up of the area the app flagged."),
-            (self.complete_review_button, "Mark your first look complete while recording labels are still hidden."),
-            (self.unblind_button, "Reveal which recording each result came from so you can compare them. Do this after your first review."),
-            (self.save_review_button, "Save your note about this result locally. It does not change the scores."),
-            (self.font_summary_button, "See how often each reference font found a possible shape match, found none, or could not run. Possible matches are not decoded text."),
-            (self.session_compare_button, "Compare saved runs whose recording labels have already been revealed. Reusing the same footage is not an independent repeat."),
-            (self.export_csv_button, "Save the candidate list as a file a spreadsheet can open. Nothing is uploaded."),
-            (self.export_bundle_button, "Save a ZIP with the report and review files on this device. It does not upload them."),
-            (self.include_media, "Add original recordings to the ZIP after you reveal the labels. Leave off to keep originals out. Check privacy and permission before sharing."),
-            (self.system_check_button, "See which build you opened and whether the app can read media and use optional text-reading tools."),
-            (self.support_bundle_button, "Save troubleshooting details without original recordings. Check the contents before sharing."),
+        for key, english in (
+            ("home_demo_button", "Try the app with included sample clips. It does not use your recordings."),
+            ("home_analyze_button", "Set up an experiment using a video or a folder of images on this device."),
+            ("home_open_button", "Open a folder that already contains a saved LaserLab experiment."),
+            ("home_walkthrough_button", "See a short explanation of the steps from setup to results."),
+            ("experiment_path", "Choose where LaserLab saves this experiment. Pick a separate folder from your original images."),
+            ("source_path", "Choose one video or a folder that contains the images you want to check."),
+            ("kind_combo", "Pick Video for a movie file or Image set for a folder of still images."),
+            ("label_combo", "Say what this recording is for. A matched comparison is a separate recording made under similar conditions. These labels stay hidden during blind review."),
+            ("footage_class_combo", "Describe what the recording shows. Choose a fixture type for a practice or calibration sample."),
+            ("wavelength_nm", "Record the laser wavelength from the label or documentation, in nanometres. Leave it at Unknown if unsure."),
+            ("safety_ack_check", "Mark this only if you already reviewed safety. This box records your review; it does not check the equipment."),
+            ("sampling_profile", "Choose a starting point for how many frames to keep. Quick uses fewer frames; wider checks use more time and storage."),
+            ("all_frames", "Try every frame instead of skipping frames. The frame limit can still stop the import."),
+            ("frame_interval", "When skipping frames, use every Nth frame. For example, 5 keeps one out of every five frames."),
+            ("max_frames", "Stop after this many imported frames. To remove the limit, choose All frames and set this to zero."),
+            ("deduplicate_frames", "Skip frames that look almost the same to save space. Different frames from one video are still one recording."),
+            ("add_capture_button", "Add this recording to the current experiment with the settings shown above. This does not run the analysis."),
+            ("capture_advanced_button", "Show optional details about how the recording was made and how frames are selected."),
+            ("protocol_combo", "Choose what kind of pattern to look for. The description below explains each choice."),
+            ("protocol_advanced_button", "Show optional settings for what to measure and which part of the image to check."),
+            ("primary_metric_combo", "Choose the main number used to compare results, such as pattern strength or text-like shapes. A high score is not proof of a message."),
+            ("preprocessing_intensity", "Choose how many ways to adjust the image before checking it. Wide tries more adjustments and takes longer."),
+            ("control_generation", "Choose whether the app makes extra test images for comparison. They do not replace a separate matched recording."),
+            ("frame_sampling_mode", "Choose how video frames are picked: at regular intervals, when the scene changes, or one by one."),
+            ("roi_enabled", "Check only a rectangle inside each image. Leave this off to check the whole image."),
+            ("roi_x", "Where the rectangle starts, in pixels from the left edge."),
+            ("roi_y", "Where the rectangle starts, in pixels from the top edge."),
+            ("roi_w", "Width of the selected rectangle, in pixels."),
+            ("roi_h", "Height of the selected rectangle, in pixels."),
+            ("apply_protocol_button", "Save these analysis choices for this experiment. This does not start a run."),
+            ("profile_combo", "Choose how many versions of each image to check. Wide tries more; Auto follows the preset."),
+            ("blind_seed", "Use the same number with the same inputs if you want to repeat the hidden-label shuffle."),
+            ("pair_quality_button", "Check for missing details or differences between the recording and its comparison before running."),
+            ("run_button", "Check the images using the saved plan. The app hides which recording each result came from until you reveal it."),
+            ("review_family_filter", "Show only one kind of pattern in the results list. This does not change the analysis."),
+            ("review_variant_filter", "Show results from one way of preparing the images. Choose All to see every version."),
+            ("review_ocr_filter", "Filter the list by whether the text reader returned anything. Text output can be wrong; no output does not mean no pattern."),
+            ("review_min_score", "Hide results below this score. This changes the list, not the analysis; the score is not a probability."),
+            ("review_min_persistence", "Hide results that show up less consistently across frames. Repeated frames do not count as separate recordings."),
+            ("show_processed_overlay", "Draw boxes around areas the app flagged, without changing the saved image."),
+            ("show_crop_overlay", "Show a close-up of the area the app flagged."),
+            ("complete_review_button", "Mark your first look complete while recording labels are still hidden."),
+            ("unblind_button", "Reveal which recording each result came from so you can compare them. Do this after your first review."),
+            ("save_review_button", "Save your note about this result locally. It does not change the scores."),
+            ("font_summary_button", "See how often each reference font found a possible shape match, found none, or could not run. Possible matches are not decoded text."),
+            ("session_compare_button", "Compare saved runs whose recording labels have already been revealed. Reusing the same footage is not an independent repeat."),
+            ("export_csv_button", "Save the candidate list as a file a spreadsheet can open. Nothing is uploaded."),
+            ("export_bundle_button", "Save a ZIP with the report and review files on this device. It does not upload them."),
+            ("include_media", "Add original recordings to the ZIP after you reveal the labels. Leave off to keep originals out. Check privacy and permission before sharing."),
+            ("system_check_button", "See which build you opened and whether the app can read media and use optional text-reading tools."),
+            ("support_bundle_button", "Save troubleshooting details without original recordings. Check the contents before sharing."),
         ):
+            widget = getattr(self, key)
+            hint = control_hint(self.language, key, english)
             widget.setToolTip(hint)
             widget.setAccessibleDescription(hint)
+
+    def _capture_language_sources(self) -> None:
+        """Capture original UI labels once, before any experiment data loads."""
+        self._language_sources: list[tuple[Callable[[str], None], str]] = []
+        for kind in (QLabel, QPushButton, QCheckBox, QAction, QGroupBox, QMenu):
+            for control in self.findChildren(kind):
+                if kind in (QGroupBox, QMenu):
+                    self._language_sources.append((control.setTitle, control.title()))
+                else:
+                    self._language_sources.append((control.setText, control.text()))
+        for tabs in (self.tabs, self.setup_steps):
+            for index in range(tabs.count()):
+                self._language_sources.append(
+                    (lambda text, target=tabs, item=index: target.setTabText(item, text), tabs.tabText(index))
+                )
+        # Only translate combo displays whose logic uses the stable item data.
+        for combo in (self.kind_combo, self.label_combo):
+            for index in range(combo.count()):
+                self._language_sources.append(
+                    (lambda text, target=combo, item=index: target.setItemText(item, text), combo.itemText(index))
+                )
+
+    def _apply_language(self) -> None:
+        for setter, english in self._language_sources:
+            translated = localized_label(self.language, english)
+            # Leave live labels with no catalog entry untouched during a language change.
+            if is_translatable_label(english):
+                setter(translated)
+        self.setLayoutDirection(Qt.RightToLeft if right_to_left(self.language) else Qt.LeftToRight)
+        # Paths and measured numbers keep the same order under RTL layout.
+        self.source_path.setLayoutDirection(Qt.LeftToRight)
+        self.experiment_path.setLayoutDirection(Qt.LeftToRight)
+        self._describe_controls()
+
+    def _change_language(self, choice: str) -> None:
+        self.language_choice = normalize_language_choice(choice)
+        self.language = resolved_language(self.language_choice, QLocale.system().name())
+        self._apply_language()
+        try:
+            self.preferences = set_interface_language(self.language_choice)
+        except OSError:
+            self.status.showMessage("Language changed for this session. LaserLab could not save the choice.")
+        else:
+            self.status.showMessage(LANGUAGE_CHOICES[self.language_choice])
 
     def _setup_tab(self) -> QWidget:
         page = QWidget()
@@ -703,7 +772,8 @@ class LabDashboardWindow(QMainWindow):
         browse_source = QPushButton("Browse")
         browse_source.clicked.connect(self.browse_source)
         self.kind_combo = QComboBox()
-        self.kind_combo.addItems(["video", "image-set"])
+        for kind in ("video", "image-set"):
+            self.kind_combo.addItem(kind, kind)
         self.label_combo = QComboBox()
         for display, code in (
             ("Laser recording", "laser"),
@@ -1483,10 +1553,10 @@ class LabDashboardWindow(QMainWindow):
                 break
             widget = widget.parentWidget()
         dialog = QMessageBox(self)
-        dialog.setWindowTitle("Control help")
+        dialog.setWindowTitle(localized_label(self.language, "Control help"))
         dialog.setTextFormat(Qt.PlainText)
         dialog.setTextInteractionFlags(Qt.TextSelectableByKeyboard | Qt.TextSelectableByMouse)
-        dialog.setText(description or "Use Tab to move to a control. Press F1 for its description.")
+        dialog.setText(description or localized_label(self.language, "Use Tab to move to a control. Press F1 for its description."))
         dialog.setStandardButtons(QMessageBox.Ok)
         dialog.exec_()
 
@@ -1743,7 +1813,7 @@ class LabDashboardWindow(QMainWindow):
 
     def browse_source(self) -> None:
         start_dir = str(self.preferences.get("last_source_directory") or "")
-        if self.kind_combo.currentText() == "image-set":
+        if self.kind_combo.currentData() == "image-set":
             path = QFileDialog.getExistingDirectory(self, "Image Set", start_dir)
         else:
             path, _ = QFileDialog.getOpenFileName(
@@ -1983,7 +2053,7 @@ class LabDashboardWindow(QMainWindow):
         capture_options = dict(
             experiment_dir=experiment,
             source=Path(self.source_path.text()),
-            kind=self.kind_combo.currentText(),
+            kind=self.kind_combo.currentData(),
             label=self.label_combo.currentData(),
             all_frames=self.all_frames.isChecked(),
             frame_interval=self.frame_interval.value(),

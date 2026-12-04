@@ -16,6 +16,7 @@ from typing import Any, Mapping
 
 from .branding import BRAND_FONT_VARIANTS
 from .theme import normalize_appearance, normalize_text_scale
+from .localization import normalize_language_choice
 
 
 SCHEMA_VERSION = 1
@@ -154,6 +155,13 @@ def set_accessibility_preferences(
     return save_preferences(data, path)
 
 
+def set_interface_language(language: str, path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
+    """Persist the interface language separately from experiment content."""
+    data = load_preferences(path)
+    data["interface_language"] = normalize_language_choice(language)
+    return save_preferences(data, path)
+
+
 def _target_path(path: str | os.PathLike[str] | None) -> Path:
     return Path(path).expanduser() if path is not None else preferences_path()
 
@@ -167,6 +175,7 @@ def _default_preferences() -> dict[str, Any]:
         "brand_font_variant": "classic",
         "appearance": "dark",
         "text_scale": 100,
+        "interface_language": "en",
     }
 
 
@@ -194,6 +203,7 @@ def _normalize_preferences(data: Mapping[str, Any]) -> dict[str, Any]:
         normalized["brand_font_variant"] = variant
     normalized["appearance"] = normalize_appearance(data.get("appearance"))
     normalized["text_scale"] = normalize_text_scale(data.get("text_scale"))
+    normalized["interface_language"] = normalize_language_choice(data.get("interface_language"))
     return normalized
 
 
