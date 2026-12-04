@@ -21,6 +21,21 @@ from .font_control_summary import OUTCOMES, SOURCE_CLASSES, summarize_font_contr
 PAIR_QUALITY_REPORT_VERSION = 1
 
 
+_CALIBRATION_HELP = {
+    "unavailable": "LaserLab could not measure the practice image with the selected setting. If you expected text recognition, check Help → System Check. This is not a failed font comparison.",
+    "failed": "LaserLab measured the practice image, but it did not reach the expected score. This is separate from whether the reference fonts are installed.",
+    "passed": "The practice image reached the expected score. This does not tell you how accurate the software is on your recordings.",
+}
+
+
+def _synthetic_calibration_status(aggregate: dict[str, Any]) -> str | None:
+    count = aggregate.get("synthetic_positive_count")
+    if type(count) is not int or count <= 0:
+        return None
+    passed = aggregate.get("calibration_passed")
+    return "passed" if passed is True else "failed" if passed is False else "unavailable"
+
+
 def _analysis_build(record: dict[str, Any]) -> dict[str, str]:
     """Read only provenance recorded with this analysis, never the viewing app."""
     version = record.get("laserlab_version")
@@ -301,6 +316,11 @@ def render_html_report(report: dict[str, Any]) -> str:
                 f"LaserLab v{analysis_build['version']} / {analysis_build['build_channel']} / "
                 f"{analysis_build['target']} / source {analysis_build['source_revision']}"
             )
+    calibration = _synthetic_calibration_status(report.get("aggregate_statistics", {}))
+    calibration_help = (
+        f"<p><strong>Practice image check:</strong> {html.escape(_CALIBRATION_HELP[calibration])}</p>"
+        if calibration is not None else ""
+    )
     html_text = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -318,6 +338,7 @@ def render_html_report(report: dict[str, Any]) -> str:
   {quality_html}
   <div class="summary">
     <p>{badges}</p>
+    {calibration_help}
     <div class="metric"><strong>Evidence ladder</strong><span class="evidence-value evidence-value--{ladder_tone}">{html.escape(str(summary['evidence_ladder']))}</span></div>
     <div class="metric"><strong>Primary metric</strong>{html.escape(str(summary.get('primary_metric', 'structure_score')))}</div>
     {metrics_html}
@@ -666,16 +687,9 @@ def report_badges(run_record: dict[str, Any]) -> list[str]:
     if run_record.get("experiment_purpose") == "demo":
         badges.append("practice demo only")
     badges.append("candidate FDR not estimated")
-    if aggregate.get("synthetic_positive_count", 0) > 0:
-        # An unscored synthetic positive cannot establish a failed calibration.
-        # This is a diagnostic of the run, not the availability of font files.
-        calibration = aggregate.get("calibration_passed")
-        if calibration is True:
-            badges.append("synthetic calibration passed")
-        elif calibration is False:
-            badges.append("synthetic calibration failed")
-        else:
-            badges.append("synthetic calibration unavailable")
+    calibration = _synthetic_calibration_status(aggregate)
+    if calibration is not None:
+        badges.append(f"synthetic calibration {calibration}")
     if is_unblinded(run_record) and aggregate.get("control_count", 0) > 0:
         badges.append("empirical matched controls declared")
     if is_unblinded(run_record) and aggregate.get("inference", {}).get("status") != "tested":

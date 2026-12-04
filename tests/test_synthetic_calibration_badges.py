@@ -11,10 +11,10 @@ from test_metric_validity import ocr_records, unavailable
 
 class SyntheticCalibrationBadgeTests(unittest.TestCase):
     def test_report_uses_measured_status_not_font_health(self):
-        for available, recognized, expected in (
-            (False, False, "synthetic calibration unavailable"),
-            (True, False, "synthetic calibration failed"),
-            (True, True, "synthetic calibration passed"),
+        for available, recognized, expected, help_text in (
+            (False, False, "synthetic calibration unavailable", "could not measure the practice image"),
+            (True, False, "synthetic calibration failed", "did not reach the expected score"),
+            (True, True, "synthetic calibration passed", "does not tell you how accurate"),
         ):
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as temporary:
                 experiment = Path(temporary)
@@ -33,4 +33,7 @@ class SyntheticCalibrationBadgeTests(unittest.TestCase):
                     "review_state": {"unblinded": True}, "aggregate_statistics": aggregate,
                 })
                 self.assertEqual([badge for badge in report["badges"] if "calibration" in badge], [expected])
-                self.assertIn(expected, (run_dir / "report.html").read_text(encoding="utf-8"))
+                rendered = (run_dir / "report.html").read_text(encoding="utf-8")
+                self.assertIn(expected, rendered)
+                self.assertIn("Practice image check:", rendered)
+                self.assertIn(help_text, rendered)
