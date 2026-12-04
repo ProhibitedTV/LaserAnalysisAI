@@ -5,11 +5,13 @@ import os
 from copy import deepcopy
 import tempfile
 import unittest
+from time import monotonic
 from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
 
 from gui.lab_dashboard import LabDashboardWindow
@@ -132,6 +134,34 @@ class BeginnerOnboardingTests(unittest.TestCase):
         self.assertEqual(add.call_args.kwargs["source"], source)
         self.assertEqual(add.call_args.kwargs["label"], "matched_control")
         self.assertEqual(add.call_args.kwargs["frame_interval"], 17)
+
+    def test_real_add_capture_recovers_after_a_missing_image_folder(self) -> None:
+        self.window.kind_combo.setCurrentText("image-set")
+        self.window.label_combo.setCurrentIndex(self.window.label_combo.findData("laser"))
+        missing = self.root / "missing"
+        images = self.root / "synthetic"
+        images.mkdir()
+        fixture = Path(__file__).resolve().parents[1] / "docs" / "field-test" / "geometric.png"
+        (images / "probe.png").write_bytes(fixture.read_bytes())
+
+        def add(source: Path) -> None:
+            self.window.source_path.setText(str(source))
+            self.window.add_capture()
+            deadline = monotonic() + 15
+            while self.window.worker is not None and monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertIsNone(self.window.worker)
+
+        with patch.object(self.window, "_error") as error:
+            add(missing)
+            self.assertFalse(load_manifest(self.window.experiment_dir)["captures"])
+            self.assertEqual(self.window.source_path.text(), str(missing))
+            error.assert_called_once()
+            add(images)
+        captures = load_manifest(self.window.experiment_dir)["captures"]
+        self.assertEqual([capture["label"] for capture in captures], ["laser"])
+        error.assert_called_once()
+        self.assertIn("matched comparison", self.window.status.currentMessage().lower())
 
     def test_empty_source_does_not_implicitly_create_experiment(self) -> None:
         self.assertFalse((self.root / "my-first-experiment").exists())
