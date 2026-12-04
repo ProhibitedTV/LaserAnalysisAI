@@ -95,7 +95,7 @@ Open **Help > System Check** in the copy of LaserLab you actually ran. Share
 the **Build** and **Source revision**, and say whether the result came from
 LaserLab Desktop, the bundled CLI, or a separate bot. If the app does not show
 both values, use the `BUILD-INFO.json` from that copy's extracted folder, not
-the version number on a download page.
+the version number on a download page. If a newer report has an **Analysis build** line, use it to identify that run. If it says the revision was not recorded, don't substitute the build that merely opened the report.
 
 If you already have a report open, look at **Experimental font comparisons by
 source class**. Rows with attempts, including abstentions, show that the
