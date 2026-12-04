@@ -6,6 +6,7 @@ LANGUAGE_CHOICES = {
     "system": "System language",
     "es": "Español (vista previa)",
     "fr": "Français (aperçu)",
+    "pt": "Português do Brasil (prévia)",
     "ar": "العربية (معاينة)",
 }
 _RTL = {"ar", "fa", "he", "ur", "ps", "sd", "ug", "yi", "dv", "ku"}
@@ -44,6 +45,53 @@ def control_hint(language: str, key: str, english: str) -> str:
 
 
 _LABELS = {
+    "pt": {
+        "File": "Arquivo", "Appearance": "Aparência", "Accessibility": "Acessibilidade", "Help": "Ajuda",
+        "Theme": "Tema", "Text size": "Tamanho do texto", "Language": "Idioma",
+        "System language": "Idioma do sistema", "LaserLab dark": "LaserLab escuro",
+        "Light": "Claro", "High contrast": "Alto contraste", "Blue / orange": "Azul / laranja",
+        "Go to tab": "Ir para uma aba", "This tab is not available at this step.": "Esta aba não está disponível nesta etapa.",
+        "Explain focused control": "Explicar o controle selecionado", "Control help": "Ajuda do controle",
+        "Use Tab to move to a control. Press F1 for its description.": "Use Tab para ir até um controle. Pressione F1 para ler a descrição.",
+        "Setup": "Configuração", "Run": "Análise", "Review": "Revisão", "Compare": "Comparar", "Export": "Exportar",
+        "1  Experiment": "1  Experimento", "2  Add Capture": "2  Adicionar captura",
+        "3  Analysis Plan": "3  Plano de análise", "Demo": "Demonstração", "Start": "Começar",
+        "Run bundled demo": "Abrir demonstração incluída", "Analyze my footage": "Analisar meus arquivos",
+        "Try your own footage": "Testar com meus arquivos",
+        "Open existing experiment": "Abrir experimento salvo", "How it works": "Como funciona",
+        "Explore Veilbreak protocols": "Explorar protocolos do Veilbreak",
+        "Explore recorded laser patterns": "Explorar padrões do laser gravados",
+        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
+            "Veja o que a análise de imagens detecta e compare os resultados com uma gravação de controle semelhante. Não é preciso programar nem entrar em uma conta.",
+        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
+            "Primeira vez? Comece pela demonstração incluída: não precisa de arquivos próprios. Para seu teste, adicione um vídeo do laser e outro de controle, gravado com a mesma câmera e nas mesmas condições.",
+        "Experiment": "Experimento", "Directory": "Pasta", "Create / Open": "Criar / abrir",
+        "Continue to Add Capture": "Continuar para adicionar captura",
+        "Choose your recording": "Escolha a gravação", "&Video or image folder": "&Vídeo ou pasta de imagens",
+        "Recording &type": "&Tipo de gravação", "What is this &recording?": "Qual é o papel desta g&ravação?",
+        "Browse": "Procurar", "Add Capture": "Adicionar captura", "video": "vídeo", "image-set": "pasta de imagens",
+        "Laser recording": "Gravação do laser", "Matched comparison (same setup)": "Controle pareado (mesmas condições)",
+        "Other comparison": "Outra comparação", "Camera / sensor noise": "Ruído da câmera ou do sensor",
+        "Synthetic positive test": "Teste sintético positivo", "Synthetic negative test": "Teste sintético negativo",
+        "Capture essentials": "Informações da captura", "Footage type": "Conteúdo da gravação",
+        "Show advanced capture details": "Mostrar opções avançadas de captura",
+        "Hide advanced capture details": "Ocultar opções avançadas de captura",
+        "Recording ready. Add the laser recording to compare.": "Gravação pronta. Adicione a gravação do laser para comparar.",
+        "Laser recording ready. Next, add a matched comparison recording.":
+            "Gravação do laser pronta. Adicione uma gravação de controle feita nas mesmas condições.",
+        "Both recordings are ready. Next, check Pair Quality and choose an Analysis Plan. One pair remains descriptive.":
+            "As duas gravações estão prontas. Verifique a qualidade do par e escolha um plano de análise. Um só par permite apenas uma comparação descritiva.",
+        "Run Analysis": "Iniciar análise", "Check pair quality": "Verificar a qualidade do par",
+        "Save Analysis Plan": "Salvar plano de análise",
+        "Mark review complete": "Concluir a revisão", "Unblind and compare": "Revelar as fontes e comparar",
+        "Review unblinded": "Fontes visíveis", "Review complete": "Revisão concluída",
+        "Reveal sources?": "Revelar as fontes?", "Reveal sources": "Revelar as fontes", "Cancel": "Cancelar",
+        "This shows which recordings the results came from and runs the comparison. You cannot hide the sources again for this run.":
+            "Isso mostra de quais gravações vieram os resultados e inicia a comparação. Não dá para ocultar as fontes novamente nesta análise.",
+        "Blind review marked complete": "Revisão às cegas concluída.",
+        "Include source media": "Incluir arquivos originais",
+        "Export Review Bundle": "Exportar pacote de revisão", "System Check": "Verificação do sistema",
+    },
     "fr": {
         "File": "Fichier", "Appearance": "Apparence", "Accessibility": "Accessibilité", "Help": "Aide",
         "Theme": "Thème", "Text size": "Taille du texte", "Language": "Langue",
@@ -177,6 +225,21 @@ _LABELS = {
 }
 
 _HINTS = {
+    "pt": {
+        "experiment_path": "Escolha onde salvar o experimento. Use uma pasta diferente da pasta dos arquivos originais.",
+        "source_path": "Indique um vídeo ou uma pasta de imagens. Os arquivos originais não serão alterados.",
+        "kind_combo": "Escolha Vídeo para um arquivo de vídeo ou Pasta de imagens para imagens estáticas.",
+        "label_combo": "Informe o papel do arquivo. Os papéis ficam ocultos durante a revisão às cegas.",
+        "footage_class_combo": "Indique o que aparece na gravação. Para praticar, escolha um tipo de imagem de teste.",
+        "add_capture_button": "Adiciona este arquivo com as opções mostradas. Não inicia a análise.",
+        "run_button": "Analisa as imagens com o plano salvo. As fontes ficam ocultas até você revelá-las.",
+        "pair_quality_button": "Verifica diferenças e informações faltantes entre a gravação e seu controle.",
+        "complete_review_button": "Marca o fim da primeira revisão sem revelar as fontes.",
+        "unblind_button": "Mostra de quais gravações vieram os resultados. Termine primeiro a revisão às cegas.",
+        "export_bundle_button": "Salva um arquivo ZIP neste dispositivo. Nenhum arquivo é enviado.",
+        "include_media": "Inclui os arquivos originais depois de revelar as fontes. Deixe desmarcado para não incluir.",
+        "system_check_button": "Mostra a versão aberta e se as ferramentas de leitura de arquivos e texto estão disponíveis.",
+    },
     "fr": {
         "experiment_path": "Choisissez le dossier où enregistrer cette expérience. Utilisez un dossier distinct de vos images d’origine.",
         "source_path": "Indiquez un fichier vidéo ou un dossier d’images. Le fichier d’origine n’est pas modifié.",
