@@ -46,6 +46,16 @@ def control_hint(language: str, key: str, english: str) -> str:
 
 _LABELS = {
     "pt": {
+        "Choose a source path before adding a capture.":
+            "Escolha um vídeo ou uma pasta de imagens antes de adicionar uma captura.",
+        "LaserLab could not load its image and video tools. No capture was added. Open Help > System Check and review the Troubleshooting guide for your installation.":
+            "O LaserLab não conseguiu carregar as ferramentas de imagem e vídeo. Nenhuma captura foi adicionada. Abra Ajuda > Verificação do sistema e consulte o guia de solução de problemas.",
+        "The image and video tools did not respond. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "As ferramentas de imagem e vídeo não responderam. Nenhuma captura foi adicionada. Tente novamente. Se o problema continuar, abra Ajuda > Verificação do sistema.",
+        "LaserLab could not check its image and video tools. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "O LaserLab não conseguiu verificar as ferramentas de imagem e vídeo. Nenhuma captura foi adicionada. Tente novamente. Se o problema continuar, abra Ajuda > Verificação do sistema.",
+        "Try Help > System Check or Export Support Bundle. Review diagnostics before sharing; Help > Troubleshooting guide has recovery steps.":
+            "Abra Ajuda > Verificação do sistema ou Export Support Bundle. Confira os dados antes de compartilhá-los. A opção Troubleshooting guide no menu Ajuda indica como resolver problemas.",
         "Choose image folder": "Escolher pasta de imagens", "Choose video": "Escolher vídeo",
         "Videos": "Vídeos", "All files": "Todos os arquivos",
         "File": "Arquivo", "Appearance": "Aparência", "Accessibility": "Acessibilidade", "Help": "Ajuda",
@@ -95,6 +105,16 @@ _LABELS = {
         "Export Review Bundle": "Exportar pacote de revisão", "System Check": "Verificação do sistema",
     },
     "fr": {
+        "Choose a source path before adding a capture.":
+            "Choisissez une vidéo ou un dossier d’images avant d’ajouter une capture.",
+        "LaserLab could not load its image and video tools. No capture was added. Open Help > System Check and review the Troubleshooting guide for your installation.":
+            "LaserLab n’a pas pu charger les outils d’image et de vidéo. Aucune capture n’a été ajoutée. Ouvrez Aide > Vérification du système et consultez le guide de dépannage.",
+        "The image and video tools did not respond. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "Les outils d’image et de vidéo n’ont pas répondu. Aucune capture n’a été ajoutée. Réessayez. Si le problème persiste, ouvrez Aide > Vérification du système.",
+        "LaserLab could not check its image and video tools. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "LaserLab n’a pas pu vérifier les outils d’image et de vidéo. Aucune capture n’a été ajoutée. Réessayez. Si le problème persiste, ouvrez Aide > Vérification du système.",
+        "Try Help > System Check or Export Support Bundle. Review diagnostics before sharing; Help > Troubleshooting guide has recovery steps.":
+            "Ouvrez Aide > Vérification du système ou Export Support Bundle. Vérifiez les données avant de les partager. L’option Troubleshooting guide du menu Aide propose des solutions.",
         "Choose image folder": "Choisir un dossier d’images", "Choose video": "Choisir une vidéo",
         "Videos": "Vidéos", "All files": "Tous les fichiers",
         "File": "Fichier", "Appearance": "Apparence", "Accessibility": "Accessibilité", "Help": "Aide",
@@ -144,6 +164,16 @@ _LABELS = {
         "Export Review Bundle": "Exporter le dossier d’examen", "System Check": "Vérification du système",
     },
     "es": {
+        "Choose a source path before adding a capture.":
+            "Elige un video o una carpeta de imágenes antes de añadir una grabación.",
+        "LaserLab could not load its image and video tools. No capture was added. Open Help > System Check and review the Troubleshooting guide for your installation.":
+            "LaserLab no pudo cargar las herramientas de imagen y video. No se añadió ninguna grabación. Abre Ayuda > Comprobar el sistema y consulta la guía de solución de problemas.",
+        "The image and video tools did not respond. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "Las herramientas de imagen y video no respondieron. No se añadió ninguna grabación. Inténtalo de nuevo. Si el problema persiste, abre Ayuda > Comprobar el sistema.",
+        "LaserLab could not check its image and video tools. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "LaserLab no pudo verificar las herramientas de imagen y video. No se añadió ninguna grabación. Inténtalo de nuevo. Si el problema persiste, abre Ayuda > Comprobar el sistema.",
+        "Try Help > System Check or Export Support Bundle. Review diagnostics before sharing; Help > Troubleshooting guide has recovery steps.":
+            "Ve a Ayuda > Comprobar el sistema o Export Support Bundle. Revisa los datos antes de compartirlos. La opción Troubleshooting guide del menú Ayuda ofrece pasos para resolver problemas.",
         "Choose image folder": "Elegir carpeta de imágenes", "Choose video": "Elegir video",
         "Videos": "Videos", "All files": "Todos los archivos",
         "File": "Archivo", "Appearance": "Apariencia", "Accessibility": "Accesibilidad", "Help": "Ayuda",
@@ -195,6 +225,16 @@ _LABELS = {
         "Export Support Bundle": "Exportar diagnóstico", "OCR reference fonts…": "Fuentes de referencia para OCR…",
     },
     "ar": {
+        "Choose a source path before adding a capture.":
+            "اختر فيديو أو مجلد صور قبل إضافة تسجيل.",
+        "LaserLab could not load its image and video tools. No capture was added. Open Help > System Check and review the Troubleshooting guide for your installation.":
+            "تعذّر تحميل أدوات الصور والفيديو في LaserLab. لم يُضف أي تسجيل. افتح المساعدة ثم فحص النظام وراجع دليل حل المشكلات.",
+        "The image and video tools did not respond. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "لم تستجب أدوات الصور والفيديو. لم يُضف أي تسجيل. حاول مجددًا. إذا استمرت المشكلة، افتح المساعدة ثم فحص النظام.",
+        "LaserLab could not check its image and video tools. No capture was added. Try again, or open Help > System Check if it keeps happening.":
+            "تعذّر فحص أدوات الصور والفيديو في LaserLab. لم يُضف أي تسجيل. حاول مجددًا. إذا استمرت المشكلة، افتح المساعدة ثم فحص النظام.",
+        "Try Help > System Check or Export Support Bundle. Review diagnostics before sharing; Help > Troubleshooting guide has recovery steps.":
+            "افتح المساعدة ثم فحص النظام أو Export Support Bundle. راجع البيانات قبل مشاركتها. يتضمن خيار Troubleshooting guide في قائمة المساعدة خطوات لحل المشكلات.",
         "Choose image folder": "اختيار مجلد الصور", "Choose video": "اختيار فيديو",
         "Videos": "ملفات الفيديو", "All files": "جميع الملفات",
         "File": "ملف", "Appearance": "المظهر", "Accessibility": "إمكانية الوصول", "Help": "مساعدة",

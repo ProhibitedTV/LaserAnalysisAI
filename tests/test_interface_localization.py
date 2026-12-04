@@ -34,6 +34,25 @@ class InterfaceLocalizationTests(unittest.TestCase):
         self.addCleanup(widget.close)
         return widget
 
+    def test_missing_capture_guidance_is_localized_without_rewriting_unknown_errors(self):
+        window = self.window()
+        for code, expected in (
+            ("pt", "Escolha um vídeo ou uma pasta"),
+            ("fr", "Choisissez une vidéo"),
+            ("es", "Elige un video"),
+            ("ar", "اختر فيديو أو مجلد صور"),
+            ("en", "Choose a source path"),
+        ):
+            with self.subTest(code=code):
+                window._change_language(code)
+                with patch.object(QMessageBox, "warning") as warning:
+                    window.add_capture()
+                    message = warning.call_args.args[2]
+                    self.assertTrue(message.startswith(expected), message)
+                    self.assertTrue(window.status.currentMessage().startswith(expected))
+                    window._error("Unrecognized diagnostic")
+                    self.assertTrue(warning.call_args.args[2].startswith("Unrecognized diagnostic\n\n"))
+
     def test_capture_picker_localizes_both_modes_without_changing_filter_patterns(self):
         window = self.window()
         window.source_path.setText("pending capture")

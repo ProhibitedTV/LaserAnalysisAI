@@ -3382,11 +3382,13 @@ class LabDashboardWindow(QMainWindow):
 
     def _error(self, message: str) -> None:
         LOGGER.warning("User-visible error: %s", message)
-        self.status.showMessage(message)
-        QMessageBox.warning(
-            self, "LaserLab", message + "\n\nTry Help > System Check or Export Support Bundle. "
-            "Review diagnostics before sharing; Help > Troubleshooting guide has recovery steps."
+        visible = localized_label(self.language, message)
+        guidance = localized_label(
+            self.language, "Try Help > System Check or Export Support Bundle. "
+            "Review diagnostics before sharing; Help > Troubleshooting guide has recovery steps.",
         )
+        self.status.showMessage(visible)
+        QMessageBox.warning(self, "LaserLab", f"{visible}\n\n{guidance}")
 
 
 def main(*, smoke: bool = False) -> int:
