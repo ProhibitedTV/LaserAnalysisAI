@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
 
@@ -134,6 +135,21 @@ class BeginnerOnboardingTests(unittest.TestCase):
         self.assertEqual(add.call_args.kwargs["source"], source)
         self.assertEqual(add.call_args.kwargs["label"], "matched_control")
         self.assertEqual(add.call_args.kwargs["frame_interval"], 17)
+
+    def test_add_capture_fields_have_labels_and_can_be_focused_by_keyboard(self) -> None:
+        self.window.show()
+        self.window.setup_steps.setCurrentIndex(1)
+        QTest.qWait(20)
+        for caption, field, shortcut in (
+            ("Video or image folder", self.window.source_path, Qt.Key_V),
+            ("Recording type", self.window.kind_combo, Qt.Key_T),
+            ("What is this recording?", self.window.label_combo, Qt.Key_R),
+        ):
+            with self.subTest(caption=caption):
+                self.assertTrue(any(label.buddy() is field for label in self.window.findChildren(QLabel)))
+                self.window.add_capture_button.setFocus()
+                QTest.keyClick(self.window, shortcut, Qt.AltModifier)
+                self.assertTrue(field.hasFocus())
 
     def test_real_add_capture_recovers_after_a_missing_image_folder(self) -> None:
         self.window.kind_combo.setCurrentText("image-set")
