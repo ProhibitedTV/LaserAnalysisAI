@@ -41,6 +41,7 @@ class InterfaceLocalizationTests(unittest.TestCase):
         window.source_path.setText(str(self.root / "recording"))
         for code, kind_text, direction in (
             ("es", "carpeta de imágenes", Qt.LeftToRight),
+            ("fr", "dossier d’images", Qt.LeftToRight),
             ("ar", "مجلد صور", Qt.RightToLeft),
             ("en", "image-set", Qt.LeftToRight),
         ):
@@ -64,6 +65,7 @@ class InterfaceLocalizationTests(unittest.TestCase):
     def test_regional_selection_and_missing_translations_fall_back(self):
         self.assertEqual(resolved_language("system", "es_MX"), "es")
         self.assertEqual(resolved_language("system", "ar-EG"), "ar")
+        self.assertEqual(resolved_language("system", "fr_CA"), "fr")
         self.assertEqual(resolved_language("system", "is_IS"), "en")
         self.assertEqual(label("es", "Not localized yet"), "Not localized yet")
         self.assertEqual(control_hint("ar", "nonexistent", "English hint"), "English hint")

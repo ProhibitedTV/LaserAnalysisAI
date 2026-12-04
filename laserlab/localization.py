@@ -5,6 +5,7 @@ LANGUAGE_CHOICES = {
     "en": "English",
     "system": "System language",
     "es": "Español (vista previa)",
+    "fr": "Français (aperçu)",
     "ar": "العربية (معاينة)",
 }
 _RTL = {"ar", "fa", "he", "ur", "ps", "sd", "ug", "yi", "dv", "ku"}
@@ -43,6 +44,53 @@ def control_hint(language: str, key: str, english: str) -> str:
 
 
 _LABELS = {
+    "fr": {
+        "File": "Fichier", "Appearance": "Apparence", "Accessibility": "Accessibilité", "Help": "Aide",
+        "Theme": "Thème", "Text size": "Taille du texte", "Language": "Langue",
+        "System language": "Langue du système", "LaserLab dark": "LaserLab sombre",
+        "Light": "Clair", "High contrast": "Contraste élevé", "Blue / orange": "Bleu / orange",
+        "Go to tab": "Aller à un onglet", "This tab is not available at this step.": "Cet onglet n’est pas disponible à cette étape.",
+        "Explain focused control": "Expliquer le contrôle sélectionné", "Control help": "Aide du contrôle",
+        "Use Tab to move to a control. Press F1 for its description.": "Utilisez Tab pour atteindre un contrôle, puis F1 pour lire sa description.",
+        "Setup": "Configuration", "Run": "Analyse", "Review": "Examen", "Compare": "Comparer", "Export": "Exporter",
+        "1  Experiment": "1  Expérience", "2  Add Capture": "2  Ajouter une capture",
+        "3  Analysis Plan": "3  Plan d’analyse", "Demo": "Démo", "Start": "Commencer",
+        "Run bundled demo": "Lancer la démo intégrée", "Analyze my footage": "Analyser mes enregistrements",
+        "Try your own footage": "Essayer avec vos enregistrements",
+        "Open existing experiment": "Ouvrir une expérience enregistrée", "How it works": "Comment ça marche",
+        "Explore Veilbreak protocols": "Explorer les protocoles Veilbreak",
+        "Explore recorded laser patterns": "Explorer les motifs du laser enregistrés",
+        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
+            "Voyez ce que détecte l’analyse d’images, puis comparez les résultats à un enregistrement témoin similaire. Aucune programmation ni connexion requise.",
+        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
+            "Première utilisation ? Commencez par la démo intégrée : aucun enregistrement personnel n’est nécessaire. Pour votre test, ajoutez une vidéo du laser et une vidéo témoin filmée avec la même caméra et dans les mêmes conditions.",
+        "Experiment": "Expérience", "Directory": "Dossier", "Create / Open": "Créer / ouvrir",
+        "Continue to Add Capture": "Continuer vers l’ajout d’une capture",
+        "Choose your recording": "Choisir un enregistrement", "&Video or image folder": "&Vidéo ou dossier d’images",
+        "Recording &type": "&Type d’enregistrement", "What is this &recording?": "Quel est le &rôle de cet enregistrement ?",
+        "Browse": "Parcourir", "Add Capture": "Ajouter une capture", "video": "vidéo", "image-set": "dossier d’images",
+        "Laser recording": "Enregistrement du laser", "Matched comparison (same setup)": "Témoin apparié (mêmes conditions)",
+        "Other comparison": "Autre comparaison", "Camera / sensor noise": "Bruit de la caméra ou du capteur",
+        "Synthetic positive test": "Test synthétique positif", "Synthetic negative test": "Test synthétique négatif",
+        "Capture essentials": "Informations sur la capture", "Footage type": "Contenu de l’enregistrement",
+        "Show advanced capture details": "Afficher les options avancées de capture",
+        "Hide advanced capture details": "Masquer les options avancées de capture",
+        "Recording ready. Add the laser recording to compare.": "Enregistrement prêt. Ajoutez celui du laser pour comparer.",
+        "Laser recording ready. Next, add a matched comparison recording.":
+            "Enregistrement du laser prêt. Ajoutez un témoin filmé dans les mêmes conditions.",
+        "Both recordings are ready. Next, check Pair Quality and choose an Analysis Plan. One pair remains descriptive.":
+            "Les deux enregistrements sont prêts. Vérifiez la qualité de la paire et choisissez un plan d’analyse. Une seule paire ne permet qu’une comparaison descriptive.",
+        "Run Analysis": "Lancer l’analyse", "Check pair quality": "Vérifier la qualité de la paire",
+        "Save Analysis Plan": "Enregistrer le plan d’analyse",
+        "Mark review complete": "Terminer l’examen", "Unblind and compare": "Révéler les sources et comparer",
+        "Review unblinded": "Sources visibles", "Review complete": "Examen terminé",
+        "Reveal sources?": "Révéler les sources ?", "Reveal sources": "Révéler les sources", "Cancel": "Annuler",
+        "This shows which recordings the results came from and runs the comparison. You cannot hide the sources again for this run.":
+            "Cette action indique de quels enregistrements proviennent les résultats et lance la comparaison. Vous ne pourrez pas masquer de nouveau les sources de cette analyse.",
+        "Blind review marked complete": "L’examen en aveugle est terminé.",
+        "Include source media": "Inclure les fichiers d’origine",
+        "Export Review Bundle": "Exporter le dossier d’examen", "System Check": "Vérification du système",
+    },
     "es": {
         "File": "Archivo", "Appearance": "Apariencia", "Accessibility": "Accesibilidad", "Help": "Ayuda",
         "Theme": "Tema", "Text size": "Tamaño del texto", "Language": "Idioma",
@@ -129,6 +177,21 @@ _LABELS = {
 }
 
 _HINTS = {
+    "fr": {
+        "experiment_path": "Choisissez le dossier où enregistrer cette expérience. Utilisez un dossier distinct de vos images d’origine.",
+        "source_path": "Indiquez un fichier vidéo ou un dossier d’images. Le fichier d’origine n’est pas modifié.",
+        "kind_combo": "Choisissez Vidéo pour un fichier vidéo ou Dossier d’images pour des images fixes.",
+        "label_combo": "Indiquez le rôle de cet enregistrement. Les rôles restent masqués pendant l’examen en aveugle.",
+        "footage_class_combo": "Indiquez ce que montre l’enregistrement. Pour un essai pratique, choisissez un type d’image de test.",
+        "add_capture_button": "Ajoute cet enregistrement à l’expérience avec les réglages affichés. L’analyse ne démarre pas.",
+        "run_button": "Analyse les images selon le plan enregistré. Les sources restent masquées jusqu’à ce que vous les révéliez.",
+        "pair_quality_button": "Vérifie les écarts et les informations manquantes entre l’enregistrement et son témoin.",
+        "complete_review_button": "Indiquez que votre premier examen est terminé sans révéler les sources.",
+        "unblind_button": "Révèle de quels enregistrements proviennent les résultats pour pouvoir les comparer. Terminez d’abord votre premier examen.",
+        "export_bundle_button": "Enregistre un fichier ZIP sur cet appareil. Aucun fichier n’est envoyé.",
+        "include_media": "Ajoute les enregistrements d’origine après la révélation des sources. Laissez cette option désactivée pour ne pas les inclure.",
+        "system_check_button": "Vérifiez la version ouverte et la disponibilité des outils de lecture des fichiers et du texte.",
+    },
     "es": {
         "home_demo_button": "Prueba la aplicación con los vídeos incluidos. No usa tus grabaciones.",
         "home_analyze_button": "Prepara un experimento con un vídeo o una carpeta de imágenes de este dispositivo.",

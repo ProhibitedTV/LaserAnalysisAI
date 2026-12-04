@@ -1,7 +1,7 @@
 # Interface language previews
 
 In builds with the language menu, open **Accessibility → Language**. English is
-available throughout. The Spanish and Arabic previews translate common controls
+available throughout. The Spanish, French, and Arabic previews translate common controls
 and their keyboard help. Text that does not have a translation stays in English.
 The system-language option uses a supported locale when available and otherwise
 falls back to English. Reports, experiment data, and CLI commands are unchanged.
