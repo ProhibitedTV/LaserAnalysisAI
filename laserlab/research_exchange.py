@@ -141,17 +141,25 @@ def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = Fals
     The internal snapshot and reference choices are not part of the document.
     """
     experiment_dir = Path(experiment_dir).resolve()
-    manifest_bytes = (experiment_dir / "manifest.json").read_bytes()
+    manifest_path = (experiment_dir / "manifest.json").resolve()
+    if not manifest_path.is_relative_to(experiment_dir):
+        raise ValueError("The saved manifest must stay within the selected experiment.")
+    manifest_bytes = manifest_path.read_bytes()
     manifest = json.loads(manifest_bytes)
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("outputs", {}), dict):
+        raise ValueError("Select an experiment with readable saved output metadata.")
     if manifest.get("outputs", {}).get("review_state") == "blinded":
         raise ValueError("Explicitly unblind the review before preparing a results exchange.")
-    results_path = (latest_run_dir(experiment_dir, manifest) / "results.json").resolve()
-    if not results_path.is_relative_to(experiment_dir):
-        raise ValueError("Run results must stay within the selected experiment.")
+    run_dir = latest_run_dir(experiment_dir, manifest)
+    results_path = (run_dir / "results.json").resolve()
+    if results_path.parent != run_dir:
+        raise ValueError("Run results must stay within the selected run folder.")
     result_bytes = results_path.read_bytes()
     saved = json.loads(result_bytes)
-    if _obj(saved.get("review_state")).get("unblinded") is not True:
+    if not isinstance(saved, dict) or _obj(saved.get("review_state")).get("unblinded") is not True:
         raise ValueError("An explicit unblinded saved run is required for a results exchange.")
+    if saved.get("run_id") != run_dir.name:
+        raise ValueError("Saved results do not match the selected run. Reopen the correct experiment.")
     if type(include_source_hashes) is not bool:
         raise ValueError("Choose explicitly whether recorded source hashes are included.")
     # Only IDs from references linked to this experiment can be selected. No

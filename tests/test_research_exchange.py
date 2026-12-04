@@ -34,7 +34,7 @@ class ExchangeTests(unittest.TestCase):
         self.experiment = self.root / "PRIVATE-experiment"
         self.output = self.root / "exchange.json"
         self.run = synthetic_run(1)
-        self.run.update(subjective_reports=[{"story": "PRIVATE story"}], review_annotations={"name": "PRIVATE reviewer"},
+        self.run.update(run_id="selected", subjective_reports=[{"story": "PRIVATE story"}], review_annotations={"name": "PRIVATE reviewer"},
                         review_session={"complete": True}, laserlab_version="0.8.2")
         self.run["analysis_configuration"]["ocr_engines"] = [["PRIVATE engine path", "PRIVATE key", True]]
         for result in self.run["results"]:
@@ -268,6 +268,17 @@ class ExchangeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "fresh preview"):
                     self.export(preview)
                 self.assertFalse(self.output.exists())
+
+    def test_cli_refuses_a_saved_record_that_belongs_to_another_run(self):
+        self.run["run_id"] = "PRIVATE unrelated run"
+        self.save()
+        output, errors = io.StringIO(), io.StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 2)
+        self.assertEqual(output.getvalue(), "")
+        self.assertIn("do not match the selected run", errors.getvalue())
+        self.assertNotIn("PRIVATE", errors.getvalue())
+        self.assertFalse(self.output.exists())
 
     def test_existing_destination_is_preserved(self):
         self.output.write_text("unrelated existing work")
