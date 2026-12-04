@@ -455,6 +455,65 @@ class LabDashboardWindow(QMainWindow):
         self.status = QStatusBar()
         self.setStatusBar(self.status)
         self.status.showMessage(f"Ready / LaserLab v{__version__}")
+        self._describe_controls()
+
+    def _describe_controls(self) -> None:
+        """Use the same plain-language help for hover and assistive tools."""
+        for widget, hint in (
+            (self.home_demo_button, "Try the app with included sample clips. It does not use your recordings."),
+            (self.home_analyze_button, "Set up an experiment using a video or a folder of images on this device."),
+            (self.home_open_button, "Open a folder that already contains a saved LaserLab experiment."),
+            (self.home_walkthrough_button, "See a short explanation of the steps from setup to results."),
+            (self.experiment_path, "Choose where LaserLab saves this experiment. Pick a separate folder from your original images."),
+            (self.source_path, "Choose one video or a folder that contains the images you want to check."),
+            (self.kind_combo, "Pick Video for a movie file or Image set for a folder of still images."),
+            (self.label_combo, "Say what this recording is for. A matched comparison is a separate recording made under similar conditions. These labels stay hidden during blind review."),
+            (self.footage_class_combo, "Describe what the recording shows. Choose a fixture type for a practice or calibration sample."),
+            (self.wavelength_nm, "Record the laser wavelength from the label or documentation, in nanometres. Leave it at Unknown if unsure."),
+            (self.safety_ack_check, "Mark this only if you already reviewed safety. This box records your review; it does not check the equipment."),
+            (self.sampling_profile, "Choose a starting point for how many frames to keep. Quick uses fewer frames; wider checks use more time and storage."),
+            (self.all_frames, "Try every frame instead of skipping frames. The frame limit can still stop the import."),
+            (self.frame_interval, "When skipping frames, use every Nth frame. For example, 5 keeps one out of every five frames."),
+            (self.max_frames, "Stop after this many imported frames. To remove the limit, choose All frames and set this to zero."),
+            (self.deduplicate_frames, "Skip frames that look almost the same to save space. Different frames from one video are still one recording."),
+            (self.add_capture_button, "Add this recording to the current experiment with the settings shown above. This does not run the analysis."),
+            (self.capture_advanced_button, "Show optional details about how the recording was made and how frames are selected."),
+            (self.protocol_combo, "Choose what kind of pattern to look for. The description below explains each choice."),
+            (self.protocol_advanced_button, "Show optional settings for what to measure and which part of the image to check."),
+            (self.primary_metric_combo, "Choose the main number used to compare results, such as pattern strength or text-like shapes. A high score is not proof of a message."),
+            (self.preprocessing_intensity, "Choose how many ways to adjust the image before checking it. Wide tries more adjustments and takes longer."),
+            (self.control_generation, "Choose whether the app makes extra test images for comparison. They do not replace a separate matched recording."),
+            (self.frame_sampling_mode, "Choose how video frames are picked: at regular intervals, when the scene changes, or one by one."),
+            (self.roi_enabled, "Check only a rectangle inside each image. Leave this off to check the whole image."),
+            (self.roi_x, "Where the rectangle starts, in pixels from the left edge."),
+            (self.roi_y, "Where the rectangle starts, in pixels from the top edge."),
+            (self.roi_w, "Width of the selected rectangle, in pixels."),
+            (self.roi_h, "Height of the selected rectangle, in pixels."),
+            (self.apply_protocol_button, "Save these analysis choices for this experiment. This does not start a run."),
+            (self.profile_combo, "Choose how many versions of each image to check. Wide tries more; Auto follows the preset."),
+            (self.blind_seed, "Use the same number with the same inputs if you want to repeat the hidden-label shuffle."),
+            (self.pair_quality_button, "Check for missing details or differences between the recording and its comparison before running."),
+            (self.run_button, "Check the images using the saved plan. The app hides which recording each result came from until you reveal it."),
+            (self.review_family_filter, "Show only one kind of pattern in the results list. This does not change the analysis."),
+            (self.review_variant_filter, "Show results from one way of preparing the images. Choose All to see every version."),
+            (self.review_ocr_filter, "Filter the list by whether the text reader returned anything. Text output can be wrong; no output does not mean no pattern."),
+            (self.review_min_score, "Hide results below this score. This changes the list, not the analysis; the score is not a probability."),
+            (self.review_min_persistence, "Hide results that show up less consistently across frames. Repeated frames do not count as separate recordings."),
+            (self.show_processed_overlay, "Draw boxes around areas the app flagged, without changing the saved image."),
+            (self.show_crop_overlay, "Show a close-up of the area the app flagged."),
+            (self.complete_review_button, "Mark your first look complete while recording labels are still hidden."),
+            (self.unblind_button, "Reveal which recording each result came from so you can compare them. Do this after your first review."),
+            (self.save_review_button, "Save your note about this result locally. It does not change the scores."),
+            (self.font_summary_button, "See how often each reference font found a possible shape match, found none, or could not run. Possible matches are not decoded text."),
+            (self.session_compare_button, "Compare saved runs whose recording labels have already been revealed. Reusing the same footage is not an independent repeat."),
+            (self.export_csv_button, "Save the candidate list as a file a spreadsheet can open. Nothing is uploaded."),
+            (self.export_bundle_button, "Save a ZIP with the report and review files on this device. It does not upload them."),
+            (self.include_media, "Add original recordings to the ZIP after you reveal the labels. Leave off to keep originals out. Check privacy and permission before sharing."),
+            (self.system_check_button, "See which build you opened and whether the app can read media and use optional text-reading tools."),
+            (self.support_bundle_button, "Save troubleshooting details without original recordings. Check the contents before sharing."),
+        ):
+            widget.setToolTip(hint)
+            widget.setAccessibleDescription(hint)
 
     def _setup_tab(self) -> QWidget:
         page = QWidget()
