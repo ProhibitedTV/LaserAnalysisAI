@@ -47,6 +47,10 @@ def control_hint(language: str, key: str, english: str) -> str:
 
 _LABELS = {
     "de": {
+        "You chose a folder. Switch the recording type to image-set or choose a video file.":
+            "Sie haben einen Ordner gewählt. Stellen Sie den Aufnahmetyp auf Bilderordner um oder wählen Sie eine Videodatei.",
+        "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":
+            "Wählen Sie einen Bilderordner oder eine unterstützte Bilddatei. Für eine Videodatei stellen Sie den Aufnahmetyp auf Video um.",
         "First-time walkthrough": "Erste Schritte", "Close": "Schließen",
         "File": "Datei", "Appearance": "Darstellung", "Accessibility": "Barrierefreiheit", "Help": "Hilfe",
         "Theme": "Farbschema", "Text size": "Textgröße", "Language": "Sprache",
@@ -108,6 +112,10 @@ _LABELS = {
             "Öffnen Sie Hilfe > Systemprüfung oder Export Support Bundle. Prüfen Sie die Diagnosedaten vor der Weitergabe. Der Troubleshooting guide im Hilfemenü erklärt mögliche Lösungen.",
     },
     "pt": {
+        "You chose a folder. Switch the recording type to image-set or choose a video file.":
+            "Você escolheu uma pasta. Mude o tipo de gravação para Pasta de imagens ou escolha um arquivo de vídeo.",
+        "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":
+            "Escolha uma pasta de imagens ou um arquivo de imagem compatível. Para um vídeo, mude o tipo de gravação para Vídeo.",
         "Close": "Fechar",
         "First-time walkthrough": "Guia para começar",
         "Choose a source path before adding a capture.":
@@ -169,6 +177,10 @@ _LABELS = {
         "Export Review Bundle": "Exportar pacote de revisão", "System Check": "Verificação do sistema",
     },
     "fr": {
+        "You chose a folder. Switch the recording type to image-set or choose a video file.":
+            "Vous avez choisi un dossier. Sélectionnez Dossier d’images comme type d’enregistrement ou choisissez un fichier vidéo.",
+        "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":
+            "Choisissez un dossier d’images ou un fichier image pris en charge. Pour un fichier vidéo, sélectionnez Vidéo comme type d’enregistrement.",
         "Close": "Fermer",
         "First-time walkthrough": "Guide de démarrage",
         "Choose a source path before adding a capture.":
@@ -230,6 +242,10 @@ _LABELS = {
         "Export Review Bundle": "Exporter le dossier d’examen", "System Check": "Vérification du système",
     },
     "es": {
+        "You chose a folder. Switch the recording type to image-set or choose a video file.":
+            "Elegiste una carpeta. Cambia el tipo de grabación a Carpeta de imágenes o elige un archivo de video.",
+        "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":
+            "Elige una carpeta de imágenes o un archivo de imagen compatible. Para un video, cambia el tipo de grabación a Video.",
         "Close": "Cerrar",
         "Choose a source path before adding a capture.":
             "Elige un video o una carpeta de imágenes antes de añadir una grabación.",
@@ -292,6 +308,10 @@ _LABELS = {
         "Export Support Bundle": "Exportar diagnóstico", "OCR reference fonts…": "Fuentes de referencia para OCR…",
     },
     "ar": {
+        "You chose a folder. Switch the recording type to image-set or choose a video file.":
+            "اخترت مجلدًا. غيّر نوع التسجيل إلى مجلد صور أو اختر ملف فيديو.",
+        "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":
+            "اختر مجلد صور أو ملف صورة مدعومًا. إذا كان الملف فيديو، فغيّر نوع التسجيل إلى فيديو.",
         "Close": "إغلاق",
         "First-time walkthrough": "دليل البدء",
         "Choose a source path before adding a capture.":

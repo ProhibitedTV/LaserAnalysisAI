@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import math
 import os
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -53,7 +54,7 @@ from laserlab.branding import (
 )
 from laserlab.font_ocr import FONT_OCR_ENV, configured_font_ocr_adapters
 from laserlab.font_qualification import inspect_font_resources
-from laserlab.artifacts import checked_image_artifact, load_json
+from laserlab.artifacts import IMAGE_EXTENSIONS, checked_image_artifact, load_json
 from laserlab.capture_inference import sample_class, source_class_label
 from laserlab.report import font_control_html, pair_quality_html
 from laserlab.replication import comparison_html
@@ -2123,6 +2124,20 @@ class LabDashboardWindow(QMainWindow):
         )
 
         def task() -> dict[str, Any]:
+            # Check on the worker: a disconnected drive must not block the UI.
+            # A single supported image is still valid in image-set mode.
+            source = capture_options["source"]
+            kind = capture_options["kind"]
+            try:
+                resolved = source.resolve()
+                mode = resolved.stat().st_mode
+            except (OSError, RuntimeError, ValueError):
+                mode = None  # Let the existing import path report other failures.
+            if mode is not None and kind == "video" and stat.S_ISDIR(mode):
+                raise ValueError("You chose a folder. Switch the recording type to image-set or choose a video file.")
+            if (mode is not None and kind == "image-set" and stat.S_ISREG(mode)
+                    and resolved.suffix.lower() not in IMAGE_EXTENSIONS):
+                raise ValueError("Choose an image folder or a supported image. For a video file, switch the recording type to Video.")
             # On source Linux installs an incomplete native runtime can
             # terminate the whole process, even from a background thread.
             # Probe it out of process before reading or staging any media.

@@ -221,6 +221,46 @@ class BeginnerOnboardingTests(unittest.TestCase):
         error.assert_called_once()
         self.assertIn("matched comparison", self.window.status.currentMessage().lower())
 
+    def test_add_capture_wrong_source_kind_stops_before_decoding_and_accepts_a_single_image(self):
+        window = self.window
+        self.assertTrue(window.open_experiment())
+        experiment = window.experiment_dir
+        manifest_before = (experiment / "manifest.json").read_bytes()
+        folder = self.root / "FIXTURE_PRIVATE_IMAGES"
+        folder.mkdir()
+        image = folder / "single.PNG"
+        fixture = Path(__file__).resolve().parents[1] / "docs" / "field-test" / "geometric.png"
+        image.write_bytes(fixture.read_bytes())
+        video = self.root / "FIXTURE_PRIVATE_VIDEO.mp4"
+        video.write_bytes(b"synthetic fixture; deliberately not a real clip")
+
+        def add(kind, source):
+            window.kind_combo.setCurrentIndex(window.kind_combo.findData(kind))
+            window.source_path.setText(str(source))
+            window.add_capture()
+            deadline = monotonic() + 15
+            while window.worker is not None and monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertIsNone(window.worker)
+
+        with patch.object(window, "_error") as error, patch(
+            "gui.lab_dashboard._opencv_import_record", side_effect=AssertionError("Do not load decoder")
+        ) as probe:
+            for kind, source, expected in (
+                ("video", folder, "You chose a folder."),
+                ("image-set", video, "For a video file"),
+            ):
+                with self.subTest(kind=kind):
+                    add(kind, source)
+                    message = error.call_args.args[0]
+                    self.assertIn(expected, message)
+                    self.assertNotIn("FIXTURE_PRIVATE", message)
+                    self.assertEqual(window.source_path.text(), str(source))
+                    self.assertEqual((experiment / "manifest.json").read_bytes(), manifest_before)
+            probe.assert_not_called()
+        add("image-set", image)
+        self.assertEqual(len(load_manifest(experiment)["captures"]), 1)
+
     def test_add_capture_stops_before_import_when_native_runtime_probe_fails(self) -> None:
         images = self.root / "synthetic"
         images.mkdir()
