@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,25 @@ from .font_control_summary import OUTCOMES, SOURCE_CLASSES, summarize_font_contr
 
 
 PAIR_QUALITY_REPORT_VERSION = 1
+
+
+def _analysis_build(record: dict[str, Any]) -> dict[str, str]:
+    """Read only provenance recorded with this analysis, never the viewing app."""
+    version = record.get("laserlab_version")
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?", version):
+        return {}
+    identity = {"version": version}
+    build = record.get("analysis_build")
+    if not isinstance(build, dict) or build.get("version") != version:
+        return identity
+    revision, target, channel = (build.get(key) for key in ("source_revision", "target", "build_channel"))
+    if (
+        isinstance(revision, str) and re.fullmatch(r"[a-f0-9]{40}", revision)
+        and target in ("windows-x86_64", "linux-x86_64", "macos-x86_64", "macos-arm64")
+        and channel in ("candidate", "release", "prerelease")
+    ):
+        identity.update(source_revision=revision, target=target, build_channel=channel)
+    return identity
 
 
 def build_report(experiment_dir: Path, run_dir: Path, run_record: dict[str, Any], *, write_html: bool = True) -> dict[str, Any]:
@@ -51,6 +71,7 @@ def build_report(experiment_dir: Path, run_dir: Path, run_record: dict[str, Any]
         "experiment_id": run_record["experiment_id"],
         "experiment_purpose": "demo" if run_record.get("experiment_purpose") == "demo" else "research",
         "run_id": run_record["run_id"],
+        "analysis_build": _analysis_build(run_record),
         "created_at": run_record["created_at"],
         "profile": run_record["profile"],
         "protocol": run_record.get("protocol", "anomaly"),
@@ -271,6 +292,15 @@ def render_html_report(report: dict[str, Any]) -> str:
         falsification_html = ""
         community_html = ""
         candidate_headers = "<th>Blind ID</th><th>Score</th><th>Persistence</th><th>Variant</th><th>OCR</th><th>Review</th><th>Image</th>"
+    analysis_build = report.get("analysis_build") or {}
+    build_summary = "not recorded"
+    if analysis_build.get("version"):
+        build_summary = f"LaserLab v{analysis_build['version']}; source revision not recorded"
+        if analysis_build.get("source_revision"):
+            build_summary = (
+                f"LaserLab v{analysis_build['version']} / {analysis_build['build_channel']} / "
+                f"{analysis_build['target']} / source {analysis_build['source_revision']}"
+            )
     html_text = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -280,6 +310,7 @@ def render_html_report(report: dict[str, Any]) -> str:
 </head>
 <body>
   <h1>LaserAnalysisAI Blinded Signal Report</h1>
+  <p><strong>Analysis build:</strong> {html.escape(build_summary)}</p>
   {demo_notice}
   {migration_html}
   {inference_html}
