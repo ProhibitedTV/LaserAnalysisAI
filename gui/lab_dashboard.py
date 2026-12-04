@@ -1764,6 +1764,8 @@ class LabDashboardWindow(QMainWindow):
         self._open_existing_path(experiment_dir)
 
     def show_system_check(self) -> None:
+        from .system_check import SystemCheckDialog
+
         try:
             record = collect_diagnostics(self.experiment_dir)
             runtime = record.get("runtime", {})
@@ -1776,13 +1778,18 @@ class LabDashboardWindow(QMainWindow):
                 f"Packaged app: {'yes' if runtime.get('frozen') else 'no'}",
             ]
             identity = runtime.get("build_identity")
+            build_details = [lines[0]]
             if identity:
-                lines.extend([
+                identity_fields = [
                     f"Build: {identity['build_channel']} / {identity['target']}",
                     f"Source revision: {identity['source_revision']}",
-                ])
-            elif runtime.get("frozen"):
-                lines.append("Build identity: not embedded or unavailable")
+                ]
+                lines.extend(identity_fields)
+                build_details.extend(identity_fields)
+            else:
+                if runtime.get("frozen"):
+                    lines.append("Build identity: not embedded or unavailable")
+                build_details.append("Source revision: not recorded")
             lines.extend(["", "Core dependencies:"])
             for name in ("numpy", "opencv", "PyQt5", "pytesseract"):
                 item = dependencies.get(name, {})
@@ -1805,7 +1812,7 @@ class LabDashboardWindow(QMainWindow):
                     "No telemetry or uploads were performed.",
                 ]
             )
-            QMessageBox.information(self, "LaserLab System Check", "\n".join(lines))
+            SystemCheckDialog("\n".join(lines), "\n".join(build_details), self).exec_()
         except Exception as exc:
             LOGGER.exception("System check failed")
             self._error(f"System check failed: {exc}")
