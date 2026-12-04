@@ -117,6 +117,22 @@ class BeginnerOnboardingTests(unittest.TestCase):
         self.assertEqual(self.window.source_path.text(), str(video))
         self.assertEqual(self.window.label_combo.currentData(), "matched_control")
 
+    def test_add_capture_worker_uses_submission_settings_not_live_widgets(self) -> None:
+        source = self.root / "synthetic-recording.mp4"
+        self.window.source_path.setText(str(source))
+        self.window.label_combo.setCurrentIndex(self.window.label_combo.findData("matched_control"))
+        self.window.frame_interval.setValue(17)
+        with patch("gui.lab_dashboard.app_api.add_capture") as add, patch.object(
+            self.window, "_run_worker"
+        ) as worker:
+            self.window.add_capture()
+            self.window.label_combo.setCurrentIndex(self.window.label_combo.findData("laser"))
+            self.window.frame_interval.setValue(31)
+            worker.call_args.args[1]()
+        self.assertEqual(add.call_args.kwargs["source"], source)
+        self.assertEqual(add.call_args.kwargs["label"], "matched_control")
+        self.assertEqual(add.call_args.kwargs["frame_interval"], 17)
+
     def test_empty_source_does_not_implicitly_create_experiment(self) -> None:
         self.assertFalse((self.root / "my-first-experiment").exists())
         with patch.object(self.window, "_error") as error, patch.object(

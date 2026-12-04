@@ -1848,23 +1848,24 @@ class LabDashboardWindow(QMainWindow):
         if self.is_demo_experiment:
             self._error("This is a practice demo. Choose Try your own footage before adding recordings.")
             return
-        source = Path(self.source_path.text())
-        max_frames = None if self.max_frames.value() == 0 else self.max_frames.value()
+        # Capture the user's choices on the Qt UI thread. The worker must
+        # only see plain values, not widgets that can change after submission.
+        capture_options = dict(
+            experiment_dir=experiment,
+            source=Path(self.source_path.text()),
+            kind=self.kind_combo.currentText(),
+            label=self.label_combo.currentData(),
+            all_frames=self.all_frames.isChecked(),
+            frame_interval=self.frame_interval.value(),
+            max_frames=self.max_frames.value() or None,
+            sampling_profile=self.sampling_profile.currentText(),
+            sampling_mode=self.frame_sampling_mode.currentText(),
+            deduplicate=self.deduplicate_frames.isChecked(),
+            capture_metadata=self._capture_metadata(),
+        )
 
         def task() -> dict[str, Any]:
-            return app_api.add_capture(
-                experiment_dir=experiment,
-                source=source,
-                kind=self.kind_combo.currentText(),
-                label=self.label_combo.currentData(),
-                all_frames=self.all_frames.isChecked(),
-                frame_interval=self.frame_interval.value(),
-                max_frames=max_frames,
-                sampling_profile=self.sampling_profile.currentText(),
-                sampling_mode=self.frame_sampling_mode.currentText(),
-                deduplicate=self.deduplicate_frames.isChecked(),
-                capture_metadata=self._capture_metadata(),
-            )
+            return app_api.add_capture(**capture_options)
 
         self._run_worker("Adding capture", task, self._capture_added)
 
