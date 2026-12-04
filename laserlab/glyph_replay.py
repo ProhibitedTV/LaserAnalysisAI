@@ -34,17 +34,27 @@ def _load_run(experiment: Path) -> tuple[Path, dict[str, Any]]:
     if not manifest_path.is_relative_to(experiment):
         raise ValueError("Saved experiment manifest must remain inside its local folder.")
     manifest = load_json(manifest_path)
-    if manifest.get("outputs", {}).get("review_state") == "blinded":
+    outputs = manifest.get("outputs", {}) if isinstance(manifest, dict) else None
+    if not isinstance(outputs, dict):
+        raise ValueError("The saved experiment manifest has invalid output metadata. Reopen the correct experiment.")
+    if outputs.get("review_state") == "blinded":
         raise ValueError("Explicitly unblind both saved runs before Glyph Replay.")
     folder = latest_run_dir(experiment, manifest)
     artifact = (folder / "results.json").resolve()
     if artifact.parent != folder:
         raise ValueError("Saved run results must remain inside the run folder.")
     saved = load_json(artifact)
-    if saved.get("review_state", {}).get("unblinded") is not True:
+    review = saved.get("review_state", {}) if isinstance(saved, dict) else None
+    if not isinstance(review, dict):
+        raise ValueError("The saved Glyph Replay run has an invalid review state. Restore it or choose a different run.")
+    if review.get("unblinded") is not True:
         raise ValueError("Explicitly unblind both saved runs before Glyph Replay.")
     if saved.get("run_id") != folder.name or not isinstance(saved.get("results"), list):
         raise ValueError("Saved run results do not match the selected run.")
+    for row in saved["results"]:
+        roi_rows = row.get("candidate_rois", []) if isinstance(row, dict) else None
+        if not isinstance(roi_rows, list) or any(not isinstance(roi, dict) for roi in roi_rows):
+            raise ValueError("The saved Glyph Replay run has invalid candidate records. Restore it or choose a different run.")
     return folder, saved
 
 

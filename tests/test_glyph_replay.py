@@ -119,6 +119,31 @@ class GlyphReplayTests(unittest.TestCase):
         finally:
             crop.write_bytes(saved_bytes)
 
+    def test_cli_rejects_malformed_review_metadata_without_a_traceback(self):
+        manifest_path = self.holdout / "manifest.json"
+        results_path = Path(app_api.load_latest_report(self.holdout)["local_paths"]["results_json"])
+        originals = {path: path.read_bytes() for path in (manifest_path, results_path)}
+        command = ["glyph-replay", "--discovery", str(self.discovery), "--holdout", str(self.holdout),
+                   "--blind-id", self.ref["blind_id"], "--variant", self.ref["variant"], "--roi-id", self.ref["roi_id"]]
+        cases = ((manifest_path, {"outputs": []}, "manifest has invalid output metadata"),
+                 (results_path, {"review_state": None}, "invalid review state"),
+                 (results_path, {"results": ["PRIVATE malformed row"]}, "invalid candidate records"))
+        for path, replacements, expected in cases:
+            with self.subTest(expected=expected):
+                try:
+                    data = load_json(path)
+                    data.update(replacements)
+                    write_json(path, data)
+                    output, errors = io.StringIO(), io.StringIO()
+                    with redirect_stdout(output), redirect_stderr(errors):
+                        self.assertEqual(main(command), 2)
+                    self.assertEqual(output.getvalue(), "")
+                    self.assertIn(expected, errors.getvalue())
+                    self.assertNotIn("PRIVATE", errors.getvalue())
+                    self.assertNotIn("Traceback", errors.getvalue())
+                finally:
+                    path.write_bytes(originals[path])
+
     def test_abstention_reuse_and_sealed_inputs_fail_or_count_explicitly(self):
         with self.assertRaisesRegex(ValueError, "different experiment"):
             glyph_replay(self.discovery, self.discovery, **self.ref)
