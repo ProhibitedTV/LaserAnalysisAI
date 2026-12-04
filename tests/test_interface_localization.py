@@ -7,9 +7,8 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QRect, QTimer, Qt
-from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QScrollArea
+from PyQt5.QtCore import QRect, Qt
+from PyQt5.QtWidgets import QApplication, QMessageBox, QScrollArea
 
 from gui.lab_dashboard import LabDashboardWindow
 from laserlab.localization import control_hint, label, resolved_language
@@ -74,29 +73,34 @@ class InterfaceLocalizationTests(unittest.TestCase):
         self.assertEqual(self.window().language, "es")
 
 
-    def test_reveal_warning_is_localized_and_default_key_never_reveals(self):
+    def test_reveal_warning_is_localized_and_defaults_to_cancel(self):
         for locale, expected_cancel, direction in (
             ("es", "Cancelar", Qt.LeftToRight), ("ar", "إلغاء", Qt.RightToLeft),
         ):
             with self.subTest(locale=locale):
                 window = LabDashboardWindow(preferences={"interface_language": locale, "text_scale": 150})
                 self.addCleanup(window.close)
-                seen = []
+                response = QMessageBox.Cancel
 
-                def inspect_and_cancel():
-                    dialog = self.app.activeModalWidget()
-                    seen.append((dialog.windowTitle(), dialog.text(), dialog.defaultButton().text(), dialog.layoutDirection()))
-                    QTest.keyClick(dialog, Qt.Key_Return)
+                def inspect_dialog(dialog):
+                    self.assertNotEqual(dialog.windowTitle(), "Reveal sources?")
+                    self.assertNotIn("You cannot hide", dialog.text())
+                    self.assertIs(dialog.defaultButton(), dialog.button(QMessageBox.Cancel))
+                    self.assertIs(dialog.escapeButton(), dialog.button(QMessageBox.Cancel))
+                    self.assertEqual(dialog.defaultButton().text(), expected_cancel)
+                    self.assertEqual(dialog.layoutDirection(), direction)
+                    return response
 
-                with patch.object(window, "_require_experiment", return_value=self.root), patch.object(window, "_run_worker") as worker:
-                    QTimer.singleShot(0, inspect_and_cancel)
+                # Inspect the actual dialog without spinning a nested event loop
+                # or assuming an offscreen Windows widget has acquired focus.
+                with patch.object(window, "_require_experiment", return_value=self.root), patch.object(
+                    window, "_run_worker"
+                ) as worker, patch.object(QMessageBox, "exec_", inspect_dialog):
                     window.unblind_review()
                     worker.assert_not_called()
-                title, warning, cancel, actual_direction = seen[0]
-                self.assertNotEqual(title, "Reveal sources?")
-                self.assertNotIn("You cannot hide", warning)
-                self.assertEqual(cancel, expected_cancel)
-                self.assertEqual(actual_direction, direction)
+                    response = QMessageBox.Yes
+                    window.unblind_review()
+                    worker.assert_called_once()
 
     def test_saved_large_text_first_window_fits_small_desktop(self):
         screen = Mock()
