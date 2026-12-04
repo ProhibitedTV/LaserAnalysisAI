@@ -696,10 +696,15 @@ class BeginnerOnboardingTests(unittest.TestCase):
         self.assertEqual(self.window.experiment_path.text(), str(personal))
 
     def test_walkthrough_is_optional_and_revisitable(self) -> None:
-        with patch.object(QMessageBox, "information") as information:
+        from gui.walkthrough import WalkthroughDialog
+
+        guides = []
+        with patch.object(WalkthroughDialog, "exec_", new=lambda dialog: guides.append(dialog.guide.toPlainText())):
             self.window.home_walkthrough_button.click()
-        information.assert_called_once()
-        self.assertIn("NOT matched scientific controls", information.call_args.args[2])
+            self.window.home_walkthrough_button.click()
+        self.assertEqual(len(guides), 2)
+        self.assertEqual(guides[0], guides[1])
+        self.assertIn("not matched scientific controls", guides[0])
 
     def test_log_folder_failure_is_reported_without_exposing_the_local_path(self) -> None:
         state = self.root / "synthetic-private-folder-name"
