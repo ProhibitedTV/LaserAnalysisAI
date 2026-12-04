@@ -46,6 +46,8 @@ def control_hint(language: str, key: str, english: str) -> str:
 
 _LABELS = {
     "pt": {
+        "Close": "Fechar",
+        "First-time walkthrough": "Guia para começar",
         "Choose a source path before adding a capture.":
             "Escolha um vídeo ou uma pasta de imagens antes de adicionar uma captura.",
         "LaserLab could not load its image and video tools. No capture was added. Open Help > System Check and review the Troubleshooting guide for your installation.":
@@ -105,6 +107,8 @@ _LABELS = {
         "Export Review Bundle": "Exportar pacote de revisão", "System Check": "Verificação do sistema",
     },
     "fr": {
+        "Close": "Fermer",
+        "First-time walkthrough": "Guide de démarrage",
         "Choose a source path before adding a capture.":
             "Choisissez une vidéo ou un dossier d’images avant d’ajouter une capture.",
         "LaserLab could not load its image and video tools. No capture was added. Open Help > System Check and review the Troubleshooting guide for your installation.":
@@ -164,6 +168,7 @@ _LABELS = {
         "Export Review Bundle": "Exporter le dossier d’examen", "System Check": "Vérification du système",
     },
     "es": {
+        "Close": "Cerrar",
         "Choose a source path before adding a capture.":
             "Elige un video o una carpeta de imágenes antes de añadir una grabación.",
         "LaserLab could not load its image and video tools. No capture was added. Open Help > System Check and review the Troubleshooting guide for your installation.":
@@ -225,6 +230,8 @@ _LABELS = {
         "Export Support Bundle": "Exportar diagnóstico", "OCR reference fonts…": "Fuentes de referencia para OCR…",
     },
     "ar": {
+        "Close": "إغلاق",
+        "First-time walkthrough": "دليل البدء",
         "Choose a source path before adding a capture.":
             "اختر فيديو أو مجلد صور قبل إضافة تسجيل.",
         "LaserLab could not load its image and video tools. No capture was added. Open Help > System Check and review the Troubleshooting guide for your installation.":

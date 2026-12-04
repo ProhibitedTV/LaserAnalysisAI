@@ -1802,25 +1802,9 @@ class LabDashboardWindow(QMainWindow):
 
     def show_quick_start(self) -> None:
         """Short, supportive guide for users without a technical background."""
-        QMessageBox.information(
-            self,
-            "LaserLab / First-time walkthrough",
-            "Welcome to LaserLab!\n\n"
-            "1. Click Run bundled demo to practice with included public videos. "
-            "The demo clips are NOT matched scientific controls.\n\n"
-            "2. For your own footage, click Analyze my footage. "
-            "LaserLab opens a local experiment folder and lets you choose a video.\n\n"
-            "3. Add a second, matched comparison recording from a similar camera setup. "
-            "Without a suitable control, a striking pattern can be an ordinary artifact. "
-            "One pair remains descriptive: extra frames are not new experiments. Statistical comparisons "
-            "need at least five independently acquired, predeclared matched pairs and suitable conditions.\n\n"
-            "4. Choose an Analysis Plan and Run. Inspect proposed shapes in Review "
-            "before you explicitly reveal which recording they came from.\n\n"
-            "5. A score or OCR fragment is not proof of a message or its origin. "
-            "Null findings are useful too. Exporting or sharing is always optional.\n\n"
-            "Keep lasers away from eyes and reflective surfaces. "
-            "No Veilbreak account, API key, or programming experience is needed to start.",
-        )
+        from .walkthrough import WalkthroughDialog
+
+        WalkthroughDialog(self.language, self).exec_()
 
     def _preview_label(self, text: str) -> QLabel:
         label = QLabel(text)

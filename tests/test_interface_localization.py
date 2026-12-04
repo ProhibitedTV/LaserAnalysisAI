@@ -11,6 +11,7 @@ from PyQt5.QtCore import QRect, Qt
 from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox, QScrollArea
 
 from gui.lab_dashboard import LabDashboardWindow
+from gui.walkthrough import WalkthroughDialog
 from laserlab.localization import control_hint, label, resolved_language
 
 
@@ -33,6 +34,32 @@ class InterfaceLocalizationTests(unittest.TestCase):
         widget = LabDashboardWindow()
         self.addCleanup(widget.close)
         return widget
+
+    def test_help_walkthrough_opens_read_only_keyboard_guide_for_the_selected_language(self):
+        window = self.window()
+        for code, title, close in (
+            ("pt", "Guia para começar", "Fechar"),
+            ("fr", "Guide de démarrage", "Fermer"),
+            ("es", "Guía para empezar", "Cerrar"),
+            ("ar", "دليل البدء", "إغلاق"),
+            ("en", "First-time walkthrough", "Close"),
+        ):
+            with self.subTest(code=code):
+                window._change_language(code)
+                opened = []
+                with patch.object(WalkthroughDialog, "exec_", new=lambda dialog: opened.append(dialog)):
+                    window.show_quick_start()
+                self.assertEqual(len(opened), 1)
+                dialog = opened[0]
+                self.addCleanup(dialog.close)
+                self.assertTrue(dialog.guide.isReadOnly())
+                self.assertTrue(dialog.guide.tabChangesFocus())
+                self.assertEqual(dialog.guide.accessibleName(), title)
+                self.assertEqual(dialog.close_button.text(), close)
+                self.assertIn("Veilbreak", dialog.guide.toPlainText())
+                self.assertIn("\n\n5.", dialog.guide.toPlainText())
+                expected = Qt.RightToLeft if code == "ar" else Qt.LeftToRight
+                self.assertEqual(dialog.layoutDirection(), expected)
 
     def test_missing_capture_guidance_is_localized_without_rewriting_unknown_errors(self):
         window = self.window()
