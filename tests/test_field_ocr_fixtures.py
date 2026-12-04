@@ -3,11 +3,14 @@ import contextlib
 import io
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 
+from laserlab.branding import BRAND_FONT_VARIANTS, brand_font_path
 from laserlab.cli import main
 from laserlab.font_ocr import CodeOfRealityTemplateAdapter, _source_mask, reference_font_identity
 
@@ -71,6 +74,34 @@ class FieldOCRFixtureTests(unittest.TestCase):
         complete = all(attempt["available"] for attempt in attempts)
         self.assertEqual(result["comparison_complete"], complete)
         self.assertEqual(code, 0 if complete else 2)
+
+    def test_template_field_command_reports_a_missing_font_without_tesseract_fallback(self):
+        with TemporaryDirectory() as temp:
+            missing = Path(temp) / "not-installed.ttf"
+
+            def local_reference(variant):
+                return missing if variant == "oracle" else brand_font_path(variant)
+
+            output = io.StringIO()
+            with patch("laserlab.font_ocr.brand_font_path", side_effect=local_reference), patch(
+                "laserlab.ocr_adapters.TesseractAdapter._module",
+                side_effect=AssertionError("Template-only OCR must not load Tesseract"),
+            ) as baseline, contextlib.redirect_stdout(output):
+                status = main(["font-ocr", "--image", str(FIXTURE_DIR / "blank.png"), "--variant", "all"])
+            baseline.assert_not_called()
+
+        self.assertEqual(status, 2)
+        result = json.loads(output.getvalue())
+        self.assertFalse(result["comparison_complete"])
+        attempts = result["attempts"]
+        self.assertEqual([item["engine_id"] for item in attempts],
+                         [f"codeofreality-template:{variant}" for variant in BRAND_FONT_VARIANTS])
+        oracle = next(item for item in attempts if item["engine_id"].endswith(":oracle"))
+        self.assertFalse(oracle["available"])
+        self.assertIn("font not installed", oracle["failure_reason"])
+        for item in attempts:
+            self.assertIsNone(item["text"])
+            self.assertIsNone(item["settings"]["language"])
 
     def test_symbol_comparison_preserves_blank_control_and_measured_tie(self):
         geometric = str(FIXTURE_DIR / "geometric.png")
