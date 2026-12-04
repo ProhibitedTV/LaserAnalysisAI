@@ -23,6 +23,11 @@ _COPY_TEXT = {
         "Les résultats techniques sont en anglais. Copiez uniquement les détails de la version pour demander de l’aide.",
         "Seuls les détails de la version ont été copiés. Rien n’a été envoyé.",
     ),
+    "pt": (
+        "Verificação do sistema do LaserLab", "Resultados da verificação", "Copiar dados da versão", "Fechar",
+        "Os resultados técnicos estão em inglês. Para pedir ajuda, copie apenas os dados da versão.",
+        "Apenas os dados da versão foram copiados. Nada foi enviado.",
+    ),
     "ar": (
         "فحص نظام LaserLab", "نتائج فحص النظام", "نسخ تفاصيل الإصدار", "إغلاق",
         "النتائج الفنية باللغة الإنجليزية. انسخ تفاصيل الإصدار فقط لطلب المساعدة.",

@@ -56,6 +56,7 @@ class SystemCheckGuiTests(unittest.TestCase):
         for language, copy_caption in (
             ("es", "Copiar datos de la versión"),
             ("fr", "Copier les détails de la version"),
+            ("pt", "Copiar dados da versão"),
             ("ar", "نسخ تفاصيل الإصدار"),
             ("unsupported", "Copy build details"),
         ):
@@ -70,3 +71,7 @@ class SystemCheckGuiTests(unittest.TestCase):
                     self.assertEqual(dialog.layoutDirection(), Qt.RightToLeft)
                 dialog.copy_button.click()
                 self.assertEqual(clipboard.text(), payload)
+                if language == "pt":
+                    self.assertEqual(dialog.close_button.text(), "Fechar")
+                    self.assertEqual(dialog.details.accessibleName(), "Resultados da verificação")
+                    self.assertIn("Nada foi enviado.", dialog.copy_status.text())
