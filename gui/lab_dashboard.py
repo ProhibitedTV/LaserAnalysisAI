@@ -817,7 +817,9 @@ class LabDashboardWindow(QMainWindow):
         layout.addWidget(how_to_record)
 
         source_group = QGroupBox("Choose your recording")
-        source_layout = QGridLayout(source_group)
+        source_layout = QFormLayout(source_group)
+        source_layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        source_layout.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.source_path = QLineEdit()
         browse_source = QPushButton("Browse")
         browse_source.clicked.connect(self.browse_source)
@@ -884,47 +886,32 @@ class LabDashboardWindow(QMainWindow):
         self.add_capture_button = QPushButton("Add Capture")
         self.add_capture_button.clicked.connect(self.add_capture)
 
+        file_row = QWidget()
+        file_layout = QHBoxLayout(file_row)
+        file_layout.setContentsMargins(0, 0, 0, 0)
+        file_layout.addWidget(self.source_path, 1)
+        file_layout.addWidget(browse_source)
         source_label = QLabel("&Video or image folder")
+        source_layout.addRow(source_label, file_row)
         source_label.setBuddy(self.source_path)
-        source_layout.addWidget(source_label, 0, 0)
-        source_layout.addWidget(self.source_path, 0, 1, 1, 4)
-        source_layout.addWidget(browse_source, 0, 5)
-        kind_label = QLabel("Recording &type")
-        kind_label.setBuddy(self.kind_combo)
-        source_layout.addWidget(kind_label, 1, 0)
-        source_layout.addWidget(self.kind_combo, 1, 1)
-        role_label = QLabel("What is this &recording?")
-        role_label.setBuddy(self.label_combo)
-        source_layout.addWidget(role_label, 1, 2)
-        source_layout.addWidget(self.label_combo, 1, 3)
-        footage_class_combo_label = QLabel("Footage type")
-        footage_class_combo_label.setBuddy(self.footage_class_combo)
-        source_layout.addWidget(footage_class_combo_label, 2, 0)
-        source_layout.addWidget(self.footage_class_combo, 2, 1, 1, 3)
+        source_layout.addRow("Recording &type", self.kind_combo)
+        source_layout.addRow("What is this &recording?", self.label_combo)
+        source_layout.addRow("Footage type", self.footage_class_combo)
         layout.addWidget(source_group)
 
         essentials = QGroupBox("Capture essentials")
-        essential_layout = QGridLayout(essentials)
-        laser_pattern_combo_label = QLabel("Laser pattern")
-        laser_pattern_combo_label.setBuddy(self.laser_pattern_combo)
-        essential_layout.addWidget(laser_pattern_combo_label, 0, 0)
-        essential_layout.addWidget(self.laser_pattern_combo, 0, 1)
-        wavelength_nm_label = QLabel("Wavelength")
-        wavelength_nm_label.setBuddy(self.wavelength_nm)
-        essential_layout.addWidget(wavelength_nm_label, 0, 2)
-        essential_layout.addWidget(self.wavelength_nm, 0, 3)
-        surface_combo_label = QLabel("Projection surface")
-        surface_combo_label.setBuddy(self.surface_combo)
-        essential_layout.addWidget(surface_combo_label, 1, 0)
-        essential_layout.addWidget(self.surface_combo, 1, 1)
-        essential_layout.addWidget(self.camera_fixed_check, 2, 0)
-        essential_layout.addWidget(self.beam_fixed_check, 2, 1)
-        essential_layout.addWidget(self.non_reflective_check, 2, 2)
-        essential_layout.addWidget(self.not_saturated_check, 2, 3)
-        essential_layout.addWidget(self.safety_ack_check, 3, 0, 1, 2)
+        essential_layout = QFormLayout(essentials)
+        essential_layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        essential_layout.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        essential_layout.addRow("Laser pattern", self.laser_pattern_combo)
+        essential_layout.addRow("Wavelength", self.wavelength_nm)
+        essential_layout.addRow("Projection surface", self.surface_combo)
+        for field in (self.camera_fixed_check, self.beam_fixed_check, self.non_reflective_check,
+                      self.not_saturated_check, self.safety_ack_check):
+            essential_layout.addRow(field)
         unknown_help = QLabel("For capture facts: partly checked = unknown, checked = yes, empty = no. Leave unknown settings unset.")
         unknown_help.setWordWrap(True)
-        essential_layout.addWidget(unknown_help, 4, 0, 1, 4)
+        essential_layout.addRow(unknown_help)
         layout.addWidget(essentials)
         safety_notice = QLabel(
             "Use a fixed mount, beam stop, non-reflective target, and trained handling. Never view or align a beam at eye level."
@@ -937,7 +924,9 @@ class LabDashboardWindow(QMainWindow):
         self.capture_advanced_button.setCheckable(True)
         layout.addWidget(self.capture_advanced_button)
         self.capture_advanced = QWidget()
-        advanced_layout = QGridLayout(self.capture_advanced)
+        advanced_layout = QFormLayout(self.capture_advanced)
+        advanced_layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        advanced_layout.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.projection_distance = QDoubleSpinBox()
         self.projection_distance.setRange(0.0, 10000.0)
         self.projection_distance.setDecimals(2)
@@ -967,38 +956,29 @@ class LabDashboardWindow(QMainWindow):
         self.external_dataset_reference = QLineEdit()
         self.external_dataset_reference.setPlaceholderText("Optional corpus/archive reference")
         self.symbol_corpus_compared = QCheckBox("Compared with a symbol corpus")
-        advanced_layout.addWidget(QLabel("Projection distance"), 0, 0)
-        advanced_layout.addWidget(self.projection_distance, 0, 1)
-        advanced_layout.addWidget(QLabel("Rated power"), 0, 2)
-        advanced_layout.addWidget(self.rated_power, 0, 3)
-        advanced_layout.addWidget(QLabel("Laser class"), 1, 0)
-        advanced_layout.addWidget(self.laser_class, 1, 1)
-        advanced_layout.addWidget(QLabel("Diffraction optic"), 1, 2)
-        advanced_layout.addWidget(self.diffraction_optic, 1, 3)
-        advanced_layout.addWidget(QLabel("Manufacturer / model"), 2, 0)
-        advanced_layout.addWidget(self.manufacturer_model, 2, 1)
-        advanced_layout.addWidget(QLabel("Mount"), 2, 2)
-        advanced_layout.addWidget(self.mount_type, 2, 3)
-        advanced_layout.addWidget(self.cross_center_visible, 3, 0)
-        advanced_layout.addWidget(self.entire_cross_visible, 3, 1)
-        advanced_layout.addWidget(self.surface_texture_visible, 3, 2)
-        advanced_layout.addWidget(QLabel("Geometry notes"), 4, 0)
-        advanced_layout.addWidget(self.geometry_notes, 4, 1, 1, 3)
-        advanced_layout.addWidget(QLabel("Intermediate layer"), 5, 0)
-        advanced_layout.addWidget(self.intermediate_notes, 5, 1, 1, 3)
-        advanced_layout.addWidget(QLabel("Room lighting"), 6, 0)
-        advanced_layout.addWidget(self.room_lighting_notes, 6, 1, 1, 3)
-        advanced_layout.addWidget(QLabel("External corpus/reference"), 7, 0)
-        advanced_layout.addWidget(self.external_dataset_reference, 7, 1, 1, 2)
-        advanced_layout.addWidget(self.symbol_corpus_compared, 7, 3)
-        advanced_layout.addWidget(QLabel("Sampling profile"), 8, 0)
-        advanced_layout.addWidget(self.sampling_profile, 8, 1)
-        advanced_layout.addWidget(QLabel("Frame interval"), 8, 2)
-        advanced_layout.addWidget(self.frame_interval, 8, 3)
-        advanced_layout.addWidget(QLabel("Max frames"), 9, 0)
-        advanced_layout.addWidget(self.max_frames, 9, 1)
-        advanced_layout.addWidget(self.all_frames, 9, 2)
-        advanced_layout.addWidget(self.deduplicate_frames, 9, 3)
+        for label, field in (
+            ("Projection distance", self.projection_distance),
+            ("Rated power", self.rated_power),
+            ("Laser class", self.laser_class),
+            ("Diffraction optic", self.diffraction_optic),
+            ("Manufacturer / model", self.manufacturer_model),
+            ("Mount", self.mount_type),
+        ):
+            advanced_layout.addRow(label, field)
+        for field in (self.cross_center_visible, self.entire_cross_visible, self.surface_texture_visible):
+            advanced_layout.addRow(field)
+        for label, field in (
+            ("Geometry notes", self.geometry_notes),
+            ("Intermediate layer", self.intermediate_notes),
+            ("Room lighting", self.room_lighting_notes),
+            ("External corpus/reference", self.external_dataset_reference),
+            ("Sampling profile", self.sampling_profile),
+            ("Frame interval", self.frame_interval),
+            ("Max frames", self.max_frames),
+        ):
+            advanced_layout.addRow(label, field)
+        for field in (self.symbol_corpus_compared, self.all_frames, self.deduplicate_frames):
+            advanced_layout.addRow(field)
         self.independent_pair_id = QLineEdit()
         self.independent_pair_id.setPlaceholderText("Optional non-identifying ID shared by one independent laser/control pair")
         self.pair_exchangeability = QCheckBox("Independent pair; within-pair exchangeability justified")
@@ -1006,22 +986,19 @@ class LabDashboardWindow(QMainWindow):
             "Only declare this for independently acquired pairs with a justified exchangeable design under the null. "
             "Copies, extra frames, and different filenames are not independent repeats. Leave unset if unknown."
         )
-        advanced_layout.addWidget(QLabel("Independent matched pair ID"), 12, 0)
-        advanced_layout.addWidget(self.independent_pair_id, 12, 1, 1, 3)
-        advanced_layout.addWidget(self.pair_exchangeability, 13, 0, 1, 4)
-        for row, label, field in (
-            (14, "Camera / device", self.camera_description),
-            (15, "Exposure settings", self.exposure_description),
-            (16, "Focus settings", self.focus_description),
-            (17, "Compression history", self.compression_description),
+        advanced_layout.addRow("Independent matched pair ID", self.independent_pair_id)
+        advanced_layout.addRow(self.pair_exchangeability)
+        for label, field in (
+            ("Camera / device", self.camera_description),
+            ("Exposure settings", self.exposure_description),
+            ("Focus settings", self.focus_description),
+            ("Compression history", self.compression_description),
         ):
-            advanced_layout.addWidget(QLabel(label), row, 0)
-            advanced_layout.addWidget(field, row, 1, 1, 3)
+            advanced_layout.addRow(label, field)
         self.acquisition_source_hash = QLineEdit()
         self.acquisition_source_hash.setPlaceholderText("Optional known original acquisition SHA-256; leave unknown lineage unset")
         self.acquisition_source_hash.setToolTip("For session replication: record the original acquisition hash, including when importing a derived clip. Shared originals are not independent sessions.")
-        advanced_layout.addWidget(QLabel("Original acquisition SHA-256"), 18, 0)
-        advanced_layout.addWidget(self.acquisition_source_hash, 18, 1, 1, 3)
+        advanced_layout.addRow("Original acquisition SHA-256", self.acquisition_source_hash)
         self.capture_advanced.setVisible(False)
         self.capture_advanced_button.toggled.connect(self.capture_advanced.setVisible)
         self.capture_advanced_button.toggled.connect(

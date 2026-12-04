@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
+from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QScrollArea
 
 from gui.lab_dashboard import LabDashboardWindow
 from laserlab import app_api
@@ -162,6 +162,21 @@ class BeginnerOnboardingTests(unittest.TestCase):
             with self.subTest(caption=caption):
                 labels = self.window.findChildren(QLabel)
                 self.assertTrue(any(label.text() == caption and label.buddy() is field for label in labels))
+
+    def test_capture_form_uses_vertical_scrolling_at_large_text(self) -> None:
+        self.window.show()
+        self.window.resize(760, 520)
+        self.window.setup_steps.setCurrentIndex(1)
+        capture_scroll = self.window.setup_steps.currentWidget().findChild(QScrollArea)
+        for language in ("en", "es", "ar"):
+            with self.subTest(language=language):
+                self.window._change_language(language)
+                self.window._change_accessibility(appearance="high_contrast", text_scale=150)
+                for advanced in (False, True):
+                    self.window.capture_advanced_button.setChecked(advanced)
+                    QTest.qWait(30)
+                    self.assertEqual(capture_scroll.horizontalScrollBar().maximum(), 0)
+                    self.assertGreater(capture_scroll.verticalScrollBar().maximum(), 0)
 
     def test_real_add_capture_recovers_after_a_missing_image_folder(self) -> None:
         self.window.kind_combo.setCurrentText("image-set")
