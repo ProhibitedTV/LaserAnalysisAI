@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -10,7 +11,7 @@ from unittest.mock import patch
 import cv2
 import numpy as np
 
-from laserlab.branding import BRAND_FONT_VARIANTS, brand_font_path
+from laserlab.branding import BRAND_FONT_ENV, BRAND_FONT_VARIANTS, brand_font_path
 from laserlab.cli import main
 from laserlab.font_ocr import CodeOfRealityTemplateAdapter, _source_mask, reference_font_identity
 
@@ -102,6 +103,38 @@ class FieldOCRFixtureTests(unittest.TestCase):
         for item in attempts:
             self.assertIsNone(item["text"])
             self.assertIsNone(item["settings"]["language"])
+
+    def test_stale_classic_override_is_rejected_without_leaking_path_or_falling_back(self):
+        with TemporaryDirectory() as temp:
+            private = Path(temp) / "FIXTURE_PRIVATE_FONT_PATH.otf"
+            private.write_bytes(b"not the reviewed classic font" * 64)
+            for command in (
+                ["font-verify", "--require-all"],
+                ["font-ocr", "--image", str(FIXTURE_DIR / "blank.png"), "--variant", "oracle,classic"],
+            ):
+                with self.subTest(command=command[0]):
+                    output = io.StringIO()
+                    with patch.dict(os.environ, {BRAND_FONT_ENV: str(private)}), patch(
+                        "laserlab.ocr_adapters.TesseractAdapter._module",
+                        side_effect=AssertionError("Template-only diagnostics must not load Tesseract"),
+                    ) as baseline, contextlib.redirect_stdout(output):
+                        self.assertEqual(main(command), 2)
+                        baseline.assert_not_called()
+                    self.assertNotIn(private.name, output.getvalue())
+                    result = json.loads(output.getvalue())
+                    if command[0] == "font-verify":
+                        classic = next(row for row in result["fonts"] if row["variant"] == "classic")
+                        self.assertEqual(classic["status"], "unexpected_fingerprint")
+                        self.assertFalse(result["all_verified"])
+                    else:
+                        self.assertFalse(result["comparison_complete"])
+                        oracle, classic = result["attempts"]
+                        self.assertEqual(oracle["engine_id"], "codeofreality-template:oracle")
+                        self.assertEqual(classic["engine_id"], "codeofreality-template:classic")
+                        self.assertFalse(classic["available"])
+                        self.assertIsNone(classic["text"])
+                        self.assertIsNone(classic["settings"]["language"])
+                        self.assertIn("reviewed font fingerprint", classic["failure_reason"])
 
     def test_symbol_comparison_preserves_blank_control_and_measured_tie(self):
         geometric = str(FIXTURE_DIR / "geometric.png")
