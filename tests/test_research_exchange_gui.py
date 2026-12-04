@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from PyQt5.QtCore import QRect
 from PyQt5.QtWidgets import QApplication
 
 from gui.lab_dashboard import LabDashboardWindow
@@ -43,6 +44,19 @@ class ExchangeGuiTests(unittest.TestCase):
         builder.assert_called_with(include_source_hashes=True, reference=self.preview()["_reference_choices"][0])
         self.assertFalse(dialog.privacy.isChecked())
         self.assertEqual(dialog.preview["_snapshot_sha256"], "b" * 64)
+
+    def test_compact_work_area_keeps_named_preview_and_explicit_consent(self):
+        dialog = ResearchExchangeDialog(self.preview(), Mock())
+        self.addCleanup(dialog.close)
+        area = QRect(0, 0, 800, 600)
+        dialog._fit_to_work_area(area)
+        self.assertLess(dialog.width(), area.width())
+        self.assertLess(dialog.height(), area.height())
+        self.assertIn("JSON", dialog.document.accessibleName())
+        self.assertTrue(dialog.document.isReadOnly())
+        self.assertIn("link the same recording", dialog.hashes.accessibleDescription())
+        self.assertFalse(dialog.privacy.isChecked())
+        self.assertFalse(dialog.save_button.isEnabled())
 
     def test_refresh_failure_clears_old_document_and_prevents_save(self):
         dialog = ResearchExchangeDialog(self.preview(), Mock(side_effect=ValueError("review became sealed")))
