@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QApplication, QWidget
 
 from gui.lab_dashboard import LabDashboardWindow
 from gui.system_check import SystemCheckDialog
@@ -45,3 +46,27 @@ class SystemCheckGuiTests(unittest.TestCase):
         dialog.copy_button.click()
         self.assertEqual(clipboard.text(), f"LaserLab 0.9.9\nBuild: release / linux-x86_64\nSource revision: {'a' * 40}")
         self.assertIn("Nothing was sent", dialog.copy_status.text())
+
+    def test_preview_languages_translate_controls_but_keep_build_text_stable(self):
+        owner = QWidget()
+        self.addCleanup(owner.close)
+        clipboard = QApplication.clipboard()
+        self.addCleanup(clipboard.setText, clipboard.text())
+        payload = "LaserLab 0.9.9\nSource revision: not recorded"
+        for language, copy_caption in (
+            ("es", "Copiar datos de la versión"),
+            ("fr", "Copier les détails de la version"),
+            ("ar", "نسخ تفاصيل الإصدار"),
+            ("unsupported", "Copy build details"),
+        ):
+            with self.subTest(language=language):
+                owner.language = language
+                dialog = SystemCheckDialog("OCR engines (independent)", payload, owner)
+                self.addCleanup(dialog.close)
+                self.assertEqual(dialog.copy_button.text(), copy_caption)
+                self.assertEqual(dialog.details.toPlainText(), "OCR engines (independent)")
+                self.assertEqual(dialog.details.layoutDirection(), Qt.LeftToRight)
+                if language == "ar":
+                    self.assertEqual(dialog.layoutDirection(), Qt.RightToLeft)
+                dialog.copy_button.click()
+                self.assertEqual(clipboard.text(), payload)
