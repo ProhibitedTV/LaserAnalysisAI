@@ -532,6 +532,7 @@ class LabDashboardWindow(QMainWindow):
             ("home_analyze_button", "Set up an experiment using a video or a folder of images on this device."),
             ("home_open_button", "Open a folder that already contains a saved LaserLab experiment."),
             ("home_walkthrough_button", "See a short explanation of the steps from setup to results."),
+            ("home_veilbreak_button", "Browse published experiment guides. No login or upload is required."),
             ("experiment_path", "Choose where LaserLab saves this experiment. Pick a separate folder from your original images."),
             ("source_path", "Choose one video or a folder that contains the images you want to check."),
             ("kind_combo", "Pick Video for a movie file or Image set for a folder of still images."),
@@ -657,7 +658,7 @@ class LabDashboardWindow(QMainWindow):
         layout.addWidget(beginner_tip)
 
         actions = QGroupBox("Start")
-        action_layout = QHBoxLayout(actions)
+        action_layout = QGridLayout(actions)
         self.home_demo_button = QPushButton("Run bundled demo")
         self.home_demo_button.setToolTip(
             "Try the buttons using public practice clips. The demo is not a matched scientific test."
@@ -668,9 +669,9 @@ class LabDashboardWindow(QMainWindow):
         self.home_analyze_button.clicked.connect(self.analyze_my_footage)
         self.home_open_button = QPushButton("Open existing experiment")
         self.home_open_button.clicked.connect(self.open_existing_experiment)
-        action_layout.addWidget(self.home_demo_button)
-        action_layout.addWidget(self.home_analyze_button)
-        action_layout.addWidget(self.home_open_button)
+        action_layout.addWidget(self.home_demo_button, 0, 0)
+        action_layout.addWidget(self.home_analyze_button, 0, 1)
+        action_layout.addWidget(self.home_open_button, 0, 2)
         self.home_veilbreak_button = QPushButton("Explore Veilbreak protocols")
         self.home_veilbreak_button.setToolTip(
             "Browse published community protocols read-only; no login or upload required."
@@ -678,11 +679,11 @@ class LabDashboardWindow(QMainWindow):
         self.home_veilbreak_button.clicked.connect(
             lambda: self.browse_veilbreak("protocols")
         )
-        action_layout.addWidget(self.home_veilbreak_button)
+        action_layout.addWidget(self.home_veilbreak_button, 1, 0)
         self.home_walkthrough_button = QPushButton("How it works")
         self.home_walkthrough_button.clicked.connect(self.show_quick_start)
-        action_layout.addWidget(self.home_walkthrough_button)
-        action_layout.addStretch(1)
+        action_layout.addWidget(self.home_walkthrough_button, 1, 1)
+        action_layout.setColumnStretch(3, 1)
         layout.addWidget(actions)
 
         self.setup_steps = QTabWidget()

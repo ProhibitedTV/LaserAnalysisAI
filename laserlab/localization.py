@@ -61,6 +61,12 @@ _LABELS = {
         "3  Analysis Plan": "3  Plan de análisis", "Demo": "Demostración",
         "Run bundled demo": "Probar la demostración", "Analyze my footage": "Analizar mis imágenes",
         "Open existing experiment": "Abrir un experimento guardado", "How it works": "Cómo funciona",
+        "Explore Veilbreak protocols": "Explorar guías de Veilbreak", "Start": "Empezar",
+        "Explore recorded laser patterns": "Explora patrones de láser grabados",
+        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
+            "Mira qué detectan las herramientas de análisis de imágenes en las grabaciones del láser. Luego compara los resultados con una grabación similar de control. No necesitas programar ni iniciar sesión.",
+        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
+            "¿Es tu primera vez? Empieza con la demostración incluida. No necesitas grabaciones propias. Para hacer tu prueba, añade un vídeo del láser y otro de comparación con la misma cámara y en las mismas condiciones.",
         "First-time walkthrough": "Guía para empezar", "Open Recent": "Abrir recientes", "Exit": "Salir",
         "Choose your recording": "Elige tu grabación", "&Video or image folder": "&Vídeo o carpeta de imágenes",
         "Recording &type": "&Tipo de grabación", "What is this &recording?": "¿Para qué sirve esta g&rabación?",
@@ -96,6 +102,12 @@ _LABELS = {
         "1  Experiment": "1  التجربة", "2  Add Capture": "2  إضافة تسجيل", "3  Analysis Plan": "3  خطة التحليل",
         "Run bundled demo": "تشغيل العرض التجريبي", "Analyze my footage": "تحليل تسجيلاتي",
         "Open existing experiment": "فتح تجربة محفوظة", "How it works": "كيف يعمل البرنامج",
+        "Explore Veilbreak protocols": "استعراض أدلة Veilbreak", "Start": "ابدأ",
+        "Explore recorded laser patterns": "استكشف أنماط الليزر في التسجيلات",
+        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
+            "اطّلع على ما ترصده أدوات تحليل الصور في تسجيلات الليزر، ثم قارن النتائج بتسجيل ضابط مماثل. لا تحتاج إلى البرمجة أو تسجيل الدخول.",
+        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
+            "هل هذه تجربتك الأولى؟ ابدأ بالعرض المرفق، فلا تحتاج إلى تسجيلات خاصة بك. لإجراء اختبارك، أضف فيديو لليزر وفيديو للمقارنة صُوّر بالكاميرا نفسها وفي الظروف نفسها.",
         "Choose your recording": "اختر التسجيل", "&Video or image folder": "فيديو أو مجلد صور",
         "Recording &type": "نوع التسجيل", "What is this &recording?": "ما الغرض من هذا التسجيل؟",
         "Browse": "استعراض", "Add Capture": "إضافة تسجيل", "video": "فيديو", "image-set": "مجلد صور",
@@ -110,6 +122,7 @@ _HINTS = {
         "home_analyze_button": "Prepara un experimento con un vídeo o una carpeta de imágenes de este dispositivo.",
         "home_open_button": "Abre una carpeta que ya contiene un experimento guardado.",
         "home_walkthrough_button": "Consulta una explicación breve, desde la configuración hasta los resultados.",
+        "home_veilbreak_button": "Consulta las guías de experimentos publicadas. No hace falta iniciar sesión ni subir archivos.",
         "experiment_path": "Elige dónde guardar el experimento. Usa una carpeta distinta de la de tus imágenes originales.",
         "source_path": "Selecciona un vídeo o una carpeta con las imágenes que quieras comprobar.",
         "kind_combo": "Elige Vídeo para un archivo de vídeo o Carpeta de imágenes para fotos fijas.",
@@ -140,6 +153,7 @@ _HINTS = {
     },
     "ar": {
         "home_demo_button": "جرّب البرنامج بالمقاطع المرفقة. لن يستخدم تسجيلاتك.",
+        "home_veilbreak_button": "تصفّح أدلة التجارب المنشورة. لا حاجة إلى تسجيل الدخول أو رفع ملفات.",
         "source_path": "اختر ملف فيديو أو مجلدًا يحتوي على الصور التي تريد فحصها.",
         "kind_combo": "اختر فيديو لملف فيديو، أو مجلد صور للصور الثابتة.",
         "label_combo": "حدّد الغرض من التسجيل. تُخفى أسماء المصادر أثناء المراجعة المعمّاة.",

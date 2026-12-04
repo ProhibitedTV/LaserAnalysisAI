@@ -114,6 +114,25 @@ class InterfaceLocalizationTests(unittest.TestCase):
         self.assertLessEqual(window.height(), 720)
         self.assertTrue(window.menuBar().isVisible())
 
+    def test_first_run_actions_fit_as_a_group_on_modest_displays(self):
+        for code in ("en", "es", "ar"):
+            with self.subTest(language=code):
+                window = LabDashboardWindow(preferences={"text_scale": 150, "interface_language": code})
+                self.addCleanup(window.close)
+                window.resize(960, 700)
+                window.show()
+                self.app.processEvents()
+                buttons = (window.home_demo_button, window.home_analyze_button,
+                           window.home_open_button, window.home_veilbreak_button, window.home_walkthrough_button)
+                container = buttons[0].parentWidget()
+                # The five first-run actions no longer demand a wide row, even
+                # if another settings page needs horizontal scrolling.
+                self.assertLessEqual(container.minimumSizeHint().width(), 930)
+                self.assertGreater(buttons[-1].mapTo(container, buttons[-1].rect().topLeft()).y(),
+                                   buttons[0].mapTo(container, buttons[0].rect().topLeft()).y())
+                self.assertTrue(buttons[3].accessibleDescription())
+                window.close()
+
     def test_larger_text_can_scroll_on_a_small_window_in_both_directions(self):
         for language in ("en", "es", "ar"):
             with self.subTest(language=language):
