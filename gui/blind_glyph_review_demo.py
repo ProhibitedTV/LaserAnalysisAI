@@ -24,6 +24,9 @@ class SketchCanvas(QWidget):
         super().__init__()
         self.setMinimumSize(280, 220)
         self.setAccessibleName("Synthetic crop and sketch canvas")
+        self.setAccessibleDescription("Use arrow keys to move the cursor. Enter starts or ends a stroke. Tab moves to answer options.")
+        self._keyboard_cursor = None
+        self._keyboard_pen = False
         self.crop = ()
         self.strokes = []
         self._drawing = False
@@ -37,6 +40,8 @@ class SketchCanvas(QWidget):
         self.strokes.clear()
         self._drawing = False
         self._sample_count = 0
+        self._keyboard_cursor = None
+        self._keyboard_pen = False
         self.sketch_changed.emit(False)
         self.update()
 
@@ -45,6 +50,7 @@ class SketchCanvas(QWidget):
             return
         self._sample_count -= len(self.strokes.pop())
         self._drawing = False
+        self._keyboard_pen = False
         self.sketch_changed.emit(bool(self.strokes))
         self.update()
 
@@ -61,6 +67,8 @@ class SketchCanvas(QWidget):
             return
         if self._sample_count >= 2048:
             return
+        self._keyboard_pen = False
+        self._keyboard_cursor = None
         self.strokes.append([])
         self._drawing = True
         self._add_point(event.localPos())
@@ -76,6 +84,34 @@ class SketchCanvas(QWidget):
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.LeftButton:
             self._drawing = False
+
+    def keyPressEvent(self, event):
+        direction = {
+            Qt.Key_Left: (-1, 0), Qt.Key_Right: (1, 0),
+            Qt.Key_Up: (0, -1), Qt.Key_Down: (0, 1),
+        }.get(event.key())
+        enter = event.key() in (Qt.Key_Return, Qt.Key_Enter)
+        if not self.crop or (direction is None and not enter):
+            return super().keyPressEvent(event)
+        event.accept()
+        self._drawing = False
+        x, y = self._keyboard_cursor or (0.5, 0.5)
+        if direction is not None:
+            dx, dy = direction
+            x = max(0.0, min(1.0, x + dx / 40))
+            y = max(0.0, min(1.0, y + dy / 40))
+        elif not event.isAutoRepeat():
+            if self._keyboard_pen:
+                self._keyboard_pen = False
+                return
+            if self._sample_count < 2048:
+                self.strokes.append([])
+                self._keyboard_pen = True
+        self._keyboard_cursor = (x, y)
+        if self._keyboard_pen:
+            box = self._box()
+            self._add_point(QPointF(box.x()+x*box.width(), box.y()+y*box.height()))
+        self.update()
 
     def _add_point(self, point):
         if self._sample_count >= 2048:
@@ -113,6 +149,13 @@ class SketchCanvas(QWidget):
                 painter.drawPoint(points[0])
             for previous, current in zip(points, points[1:]):
                 painter.drawLine(previous, current)
+        if self._keyboard_cursor is not None:
+            x, y = self._keyboard_cursor
+            center = QPointF(box.x()+x*box.width(), box.y()+y*box.height())
+            painter.setPen(QPen(QColor("#18242c"), 3))
+            painter.drawEllipse(center, 5, 5)
+            painter.setPen(QPen(QColor("#ffffff"), 1))
+            painter.drawEllipse(center, 5, 5)
 
 
 class BlindGlyphReviewDemo(QWidget):
@@ -186,7 +229,7 @@ class BlindGlyphReviewDemo(QWidget):
             return
         self._trial = prompt.trial_id
         self.status.setText(f"Crop {prompt.position} of {prompt.total}. Draw what you see, "
-                            "or choose Nothing or Unsure.")
+                            "or choose Nothing or Unsure. Keyboard: arrows move; Enter starts or ends a stroke.")
         self.canvas.set_crop(self._images[self._trial])
         self.canvas.show()
         self.controls.show()

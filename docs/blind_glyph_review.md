@@ -16,3 +16,5 @@ From an interactive terminal, run `python -m laserlab.blind_glyph_review_demo --
 ## Reading the result
 
 Overlap means mean pairwise pixel intersection-over-union for sketches on the same crop grid. A measured 0% means those pairs did not overlap; no sketch pairs means overlap was not measured. Nothing and Unsure count as separate answers, not sketches or zero-overlap pairs. Shared visible marks can prompt similar drawings. This exercise does not establish reviewer independence, recognition accuracy, statistical significance, or a shared origin for glyphs. It is not an operator-proof blinding protocol.
+
+Keyboard sketching: with focus on the crop, use the arrow keys to position the cursor. Press Enter to start a stroke, move with the arrows, and press Enter again to end it. Use Tab to reach **Submit sketch**, **Nothing**, or **Unsure**. Starting a stroke never submits an answer.
