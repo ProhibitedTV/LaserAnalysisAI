@@ -133,6 +133,26 @@ class InterfaceLocalizationTests(unittest.TestCase):
                 self.assertTrue(buttons[3].accessibleDescription())
                 window.close()
 
+    def test_first_run_reflows_when_platform_button_metrics_are_wide(self):
+        window = LabDashboardWindow(preferences={"text_scale": 150, "interface_language": "es"})
+        self.addCleanup(window.close)
+        window.resize(1500, 760)
+        window.show()
+        for button in window._start_action_buttons:
+            button.setMinimumWidth(480)
+        window.resize(960, 700)
+        self.app.processEvents()
+        self.assertEqual(window._start_action_columns, 1)
+        grid = window._start_action_grid
+        self.assertEqual([grid.getItemPosition(grid.indexOf(button))[:2] for button in window._start_action_buttons],
+                         [(row, 0) for row in range(5)])
+        self.assertLessEqual(grid.minimumSize().width(), 900)
+        window.resize(1200, 720)
+        self.app.processEvents()
+        self.assertEqual(window._start_action_columns, 2)
+        self.assertEqual([grid.getItemPosition(grid.indexOf(button))[:2] for button in window._start_action_buttons],
+                         [(row, col) for row, col in ((0, 0), (0, 1), (1, 0), (1, 1), (2, 0))])
+
     def test_larger_text_can_scroll_on_a_small_window_in_both_directions(self):
         for language in ("en", "es", "ar"):
             with self.subTest(language=language):

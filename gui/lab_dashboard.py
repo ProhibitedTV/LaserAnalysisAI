@@ -619,6 +619,7 @@ class LabDashboardWindow(QMainWindow):
         self.experiment_path.setLayoutDirection(Qt.LeftToRight)
         self._describe_controls()
         self._apply_review_captions()
+        self._reflow_start_actions()
 
     def _change_language(self, choice: str) -> None:
         self.language_choice = normalize_language_choice(choice)
@@ -630,6 +631,38 @@ class LabDashboardWindow(QMainWindow):
             self.status.showMessage("Language changed for this session. LaserLab could not save the choice.")
         else:
             self.status.showMessage(LANGUAGE_CHOICES[self.language_choice])
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._reflow_start_actions()
+
+    def _reflow_start_actions(self) -> None:
+        if not hasattr(self, "_start_action_grid"):
+            return
+        grid = self._start_action_grid
+        buttons = self._start_action_buttons
+        # A font that fits on one platform may wrap or clip at the same
+        # window width on another. Measure the styled controls themselves.
+        hints = []
+        for button in buttons:
+            button.ensurePolished()
+            hints.append(max(button.minimumWidth(), button.minimumSizeHint().width()))
+        usable = self.width() - 84  # Reserve borders, scrollbars, and page margins.
+        spacing = max(0, grid.horizontalSpacing())
+        columns = 1
+        for count in (3, 2):
+            required = sum(max(hints[index::count]) for index in range(count)) + spacing * (count - 1)
+            if required <= usable:
+                columns = count
+                break
+        if getattr(self, "_start_action_columns", None) == columns:
+            return
+        self._start_action_columns = columns
+        for column in range(4):
+            grid.setColumnStretch(column, int(column == columns))
+        for index, button in enumerate(buttons):
+            grid.removeWidget(button)
+            grid.addWidget(button, index // columns, index % columns)
 
     def _setup_tab(self) -> QWidget:
         page = QWidget()
@@ -669,9 +702,6 @@ class LabDashboardWindow(QMainWindow):
         self.home_analyze_button.clicked.connect(self.analyze_my_footage)
         self.home_open_button = QPushButton("Open existing experiment")
         self.home_open_button.clicked.connect(self.open_existing_experiment)
-        action_layout.addWidget(self.home_demo_button, 0, 0)
-        action_layout.addWidget(self.home_analyze_button, 0, 1)
-        action_layout.addWidget(self.home_open_button, 0, 2)
         self.home_veilbreak_button = QPushButton("Explore Veilbreak protocols")
         self.home_veilbreak_button.setToolTip(
             "Browse published community protocols read-only; no login or upload required."
@@ -679,11 +709,12 @@ class LabDashboardWindow(QMainWindow):
         self.home_veilbreak_button.clicked.connect(
             lambda: self.browse_veilbreak("protocols")
         )
-        action_layout.addWidget(self.home_veilbreak_button, 1, 0)
         self.home_walkthrough_button = QPushButton("How it works")
         self.home_walkthrough_button.clicked.connect(self.show_quick_start)
-        action_layout.addWidget(self.home_walkthrough_button, 1, 1)
-        action_layout.setColumnStretch(3, 1)
+        self._start_action_grid = action_layout
+        self._start_action_buttons = (self.home_demo_button, self.home_analyze_button, self.home_open_button,
+                                     self.home_veilbreak_button, self.home_walkthrough_button)
+        self._reflow_start_actions()
         layout.addWidget(actions)
 
         self.setup_steps = QTabWidget()
@@ -1614,6 +1645,7 @@ class LabDashboardWindow(QMainWindow):
                 label.setFont(font)
             else:
                 label.setFont(QFont())
+        self._reflow_start_actions()
 
     def change_brand_font(self, variant: str) -> None:
         """Switch decorative wordmark font without affecting scientific content."""
