@@ -8,8 +8,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from PyQt5.QtCore import QRect
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtCore import QRect, Qt
+from PyQt5.QtWidgets import QApplication, QWidget
 
 from gui.lab_dashboard import LabDashboardWindow
 from gui.research_exchange import ResearchExchangeDialog
@@ -57,6 +57,27 @@ class ExchangeGuiTests(unittest.TestCase):
         self.assertIn("link the same recording", dialog.hashes.accessibleDescription())
         self.assertFalse(dialog.privacy.isChecked())
         self.assertFalse(dialog.save_button.isEnabled())
+
+    def test_locale_previews_explain_consent_without_changing_document(self):
+        parent = QWidget()
+        self.addCleanup(parent.close)
+        original = ResearchExchangeDialog(self.preview(), Mock())
+        self.addCleanup(original.close)
+        for language, save in (("es", "Guardar"), ("fr", "Enregistrer"), ("pt", "Salvar"), ("ar", "حفظ")):
+            with self.subTest(language=language):
+                parent.language = language
+                dialog = ResearchExchangeDialog(self.preview(), Mock(return_value=self.preview()), parent)
+                self.addCleanup(dialog.close)
+                self.assertEqual(dialog.save_button.text(), save)
+                self.assertNotEqual(dialog.privacy.text(), original.privacy.text())
+                self.assertNotEqual(dialog.hashes.accessibleDescription(), original.hashes.accessibleDescription())
+                self.assertEqual(dialog.document.toPlainText(), original.document.toPlainText())
+                self.assertEqual(dialog.document.layoutDirection(), Qt.LeftToRight)
+                self.assertFalse(dialog.save_button.isEnabled())
+                dialog.privacy.setChecked(True)
+                dialog.hashes.setChecked(True)
+                self.assertFalse(dialog.privacy.isChecked())
+                self.assertFalse(dialog.save_button.isEnabled())
 
     def test_refresh_failure_clears_old_document_and_prevents_save(self):
         dialog = ResearchExchangeDialog(self.preview(), Mock(side_effect=ValueError("review became sealed")))
