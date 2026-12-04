@@ -367,6 +367,28 @@ class ExchangeTests(unittest.TestCase):
         with redirect_stderr(io.StringIO()):
             self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment), "--reference-id", "7"]), 2)
 
+    def test_cli_review_token_cannot_authorize_a_different_linked_reference(self):
+        self.manifest["external_dataset_references"].append(
+            {"source": "veilbreak", "record_type": "protocol", "record_id": 8, "title": "PRIVATE alternate"}
+        )
+        self.save()
+        flags = ["--experiment", str(self.experiment), "--reference-kind", "protocol", "--include-source-hashes"]
+        messages = io.StringIO()
+        with redirect_stdout(messages):
+            self.assertEqual(main(["exchange", "preview", *flags, "--reference-id", "7"]), 0)
+        approved = json.loads(messages.getvalue())
+        export_flags = ["--output", str(self.output), "--review-token", approved["review_token"], "--acknowledge-privacy"]
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(main(["exchange", "export", *flags, *export_flags, "--reference-id", "8"]), 2)
+        self.assertIn("options changed", errors.getvalue())
+        self.assertFalse(self.output.exists())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["exchange", "export", *flags, *export_flags, "--reference-id", "7"]), 0)
+        exported = self.output.read_text(encoding="utf-8")
+        self.assertEqual(json.loads(exported), approved["document"])
+        self.assertNotIn("PRIVATE", exported)
+
     def test_shared_threshold_constants_preserve_existing_boundary_behavior(self):
         for difference, p_value, expected in ((.02, .01, "no signal"), (.020001, .05, "above-control candidate"),
                                                (.05, .050001, "artifact"), (.050001, .050001, "anomaly")):
