@@ -100,9 +100,15 @@ the version number on a download page. If a newer report has an **Analysis build
 If you already have a report open, look at **Experimental font comparisons by
 source class**. Rows with attempts, including abstentions, show that the
 template matcher ran. **Unavailable**, **Failed**, and **Rows without an
-attempt** mean different things. A separate **Calibration failed** label does
-not tell you which engine ran. No footage or report attachment is needed for
-this first check.
+attempt** mean different things. No footage or report attachment is needed
+for this first check.
+
+The **Practice image check** is separate from the font attempts. If a newer
+report says **synthetic calibration unavailable**, the selected setting could
+not score the practice image. **Synthetic calibration failed** means it was
+scored but missed the expected result. Older reports can use the failure
+label for both cases. A pass is a check on the included practice image, not
+proof that LaserLab reads text accurately in your recordings.
 
 ### Details for a reproducible software issue
 
