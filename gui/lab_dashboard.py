@@ -58,6 +58,7 @@ from laserlab.report import font_control_html, pair_quality_html
 from laserlab.replication import comparison_html
 from laserlab.catalog_cache import CatalogCache, refresh_catalog, open_saved_catalog
 from laserlab.diagnostics import (
+    build_info_lines,
     collect_diagnostics,
     configure_logging,
     export_support_bundle as write_support_bundle,
@@ -1778,18 +1779,11 @@ class LabDashboardWindow(QMainWindow):
                 f"Packaged app: {'yes' if runtime.get('frozen') else 'no'}",
             ]
             identity = runtime.get("build_identity")
-            build_details = [lines[0]]
+            build_details = build_info_lines(record.get("laserlab_version", "unknown"), identity)
             if identity:
-                identity_fields = [
-                    f"Build: {identity['build_channel']} / {identity['target']}",
-                    f"Source revision: {identity['source_revision']}",
-                ]
-                lines.extend(identity_fields)
-                build_details.extend(identity_fields)
-            else:
-                if runtime.get("frozen"):
-                    lines.append("Build identity: not embedded or unavailable")
-                build_details.append("Source revision: not recorded")
+                lines.extend(build_details[1:])
+            elif runtime.get("frozen"):
+                lines.append("Build identity: not embedded or unavailable")
             lines.extend(["", "Core dependencies:"])
             for name in ("numpy", "opencv", "PyQt5", "pytesseract"):
                 item = dependencies.get(name, {})

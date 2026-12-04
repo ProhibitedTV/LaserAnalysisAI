@@ -274,6 +274,19 @@ def embedded_build_identity() -> dict[str, str] | None:
     return {"version": __version__, "source_revision": revision, "target": target, "build_channel": channel}
 
 
+def build_info_lines(version: str, identity: dict[str, str] | None) -> list[str]:
+    """Format the version and allowlisted embedded identity for sharing."""
+    lines = [f"LaserLab {version}"]
+    if identity:
+        lines.extend([
+            f"Build: {identity['build_channel']} / {identity['target']}",
+            f"Source revision: {identity['source_revision']}",
+        ])
+    else:
+        lines.append("Source revision: not recorded")
+    return lines
+
+
 def _opencv_import_record() -> dict[str, Any]:
     """Probe Linux OpenCV in a child process so native loader errors cannot crash System Check.
 
@@ -536,6 +549,7 @@ def _redaction_roots() -> list[tuple[str, str]]:
 
 
 __all__ = [
+    "build_info_lines",
     "collect_diagnostics",
     "configure_logging",
     "embedded_build_identity",
