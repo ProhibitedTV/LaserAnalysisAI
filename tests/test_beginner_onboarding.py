@@ -151,6 +151,18 @@ class BeginnerOnboardingTests(unittest.TestCase):
                 QTest.keyClick(self.window, shortcut, Qt.AltModifier)
                 self.assertTrue(field.hasFocus())
 
+    def test_project_and_capture_fact_fields_have_associated_labels(self) -> None:
+        for caption, field in (
+            ("Directory", self.window.experiment_path),
+            ("Footage type", self.window.footage_class_combo),
+            ("Laser pattern", self.window.laser_pattern_combo),
+            ("Wavelength", self.window.wavelength_nm),
+            ("Projection surface", self.window.surface_combo),
+        ):
+            with self.subTest(caption=caption):
+                labels = self.window.findChildren(QLabel)
+                self.assertTrue(any(label.text() == caption and label.buddy() is field for label in labels))
+
     def test_real_add_capture_recovers_after_a_missing_image_folder(self) -> None:
         self.window.kind_combo.setCurrentText("image-set")
         self.window.label_combo.setCurrentIndex(self.window.label_combo.findData("laser"))
