@@ -2357,13 +2357,24 @@ class LabDashboardWindow(QMainWindow):
         experiment = self._require_experiment()
         if not experiment:
             return
-        answer = QMessageBox.question(
-            self,
-            "Unblind review",
-            "Reveal source roles and provenance, then compute matched-control statistics? This cannot be reversed for this run.",
+        confirm = QMessageBox(
+            QMessageBox.Question,
+            localized_label(self.language, "Reveal sources?"),
+            localized_label(
+                self.language,
+                "This shows which recordings the results came from and runs the comparison. "
+                "You cannot hide the sources again for this run.",
+            ),
             QMessageBox.Yes | QMessageBox.Cancel,
-            QMessageBox.Cancel,
+            self,
         )
+        confirm.setLayoutDirection(self.layoutDirection())
+        confirm.setDefaultButton(QMessageBox.Cancel)
+        confirm.setEscapeButton(QMessageBox.Cancel)
+        confirm.button(QMessageBox.Yes).setText(localized_label(self.language, "Reveal sources"))
+        confirm.button(QMessageBox.Cancel).setText(localized_label(self.language, "Cancel"))
+        answer = confirm.exec_()
+        confirm.deleteLater()
         if answer != QMessageBox.Yes:
             return
         self._run_worker("Unblinding review", lambda: app_api.unblind_latest_run(experiment), self._unblind_finished)
@@ -2458,7 +2469,9 @@ class LabDashboardWindow(QMainWindow):
             if answer != QMessageBox.Yes:
                 return
             privacy_acknowledged = True
-        path, _ = QFileDialog.getSaveFileName(self, "Export Review Bundle", "laserlab-review-bundle.zip", "ZIP (*.zip)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, localized_label(self.language, "Export Review Bundle"), "laserlab-review-bundle.zip", "ZIP (*.zip)"
+        )
         if not path:
             return
         try:

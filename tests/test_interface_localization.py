@@ -7,7 +7,8 @@ from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtCore import QRect, Qt
+from PyQt5.QtCore import QRect, QTimer, Qt
+from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QApplication, QScrollArea
 
 from gui.lab_dashboard import LabDashboardWindow
@@ -72,6 +73,30 @@ class InterfaceLocalizationTests(unittest.TestCase):
         self.assertIn("carpeta", window.kind_combo.accessibleDescription().lower())
         self.assertEqual(self.window().language, "es")
 
+
+    def test_reveal_warning_is_localized_and_default_key_never_reveals(self):
+        for locale, expected_cancel, direction in (
+            ("es", "Cancelar", Qt.LeftToRight), ("ar", "إلغاء", Qt.RightToLeft),
+        ):
+            with self.subTest(locale=locale):
+                window = LabDashboardWindow(preferences={"interface_language": locale, "text_scale": 150})
+                self.addCleanup(window.close)
+                seen = []
+
+                def inspect_and_cancel():
+                    dialog = self.app.activeModalWidget()
+                    seen.append((dialog.windowTitle(), dialog.text(), dialog.defaultButton().text(), dialog.layoutDirection()))
+                    QTest.keyClick(dialog, Qt.Key_Return)
+
+                with patch.object(window, "_require_experiment", return_value=self.root), patch.object(window, "_run_worker") as worker:
+                    QTimer.singleShot(0, inspect_and_cancel)
+                    window.unblind_review()
+                    worker.assert_not_called()
+                title, warning, cancel, actual_direction = seen[0]
+                self.assertNotEqual(title, "Reveal sources?")
+                self.assertNotIn("You cannot hide", warning)
+                self.assertEqual(cancel, expected_cancel)
+                self.assertEqual(actual_direction, direction)
 
     def test_saved_large_text_first_window_fits_small_desktop(self):
         screen = Mock()

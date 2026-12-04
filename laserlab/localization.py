@@ -48,6 +48,9 @@ _LABELS = {
         "Theme": "Tema", "Text size": "Tamaño del texto", "Language": "Idioma",
         "Go to tab": "Ir a una pestaña", "This tab is not available at this step.": "Esta pestaña no está disponible en este paso.",
         "Review unblinded": "Fuentes visibles", "Review complete": "Revisión completa",
+        "Reveal sources?": "¿Mostrar las fuentes?", "Reveal sources": "Mostrar las fuentes", "Cancel": "Cancelar",
+        "This shows which recordings the results came from and runs the comparison. You cannot hide the sources again for this run.":
+            "Esto muestra de qué grabaciones vienen los resultados y realiza la comparación. No podrás volver a ocultar las fuentes de este análisis.",
         "Blind review marked complete": "La revisión a ciegas se marcó como completa.",
         "System language": "Idioma del sistema", "LaserLab dark": "LaserLab oscuro", "Light": "Claro",
         "High contrast": "Alto contraste", "Blue / orange": "Azul / naranja",
@@ -82,6 +85,10 @@ _LABELS = {
         "Theme": "السمة", "Text size": "حجم النص", "Language": "اللغة", "System language": "لغة النظام",
         "Go to tab": "الانتقال إلى تبويب", "This tab is not available at this step.": "هذا التبويب غير متاح في هذه الخطوة.",
         "Review unblinded": "المصادر ظاهرة", "Review complete": "اكتملت المراجعة",
+        "Reveal sources?": "هل تريد كشف المصادر؟", "Reveal sources": "كشف المصادر", "Cancel": "إلغاء",
+        "This shows which recordings the results came from and runs the comparison. You cannot hide the sources again for this run.":
+            "سيعرض البرنامج التسجيلات التي جاءت منها النتائج ويجري المقارنة. لا يمكنك إخفاء المصادر مرة أخرى في هذا التحليل.",
+        "Export Review Bundle": "تصدير حزمة المراجعة",
         "Blind review marked complete": "تم وضع علامة الاكتمال على المراجعة المعمّاة.",
         "Explain focused control": "شرح الخيار المحدد", "Control help": "شرح الخيار",
         "Use Tab to move to a control. Press F1 for its description.": "استخدم مفتاح Tab للتنقل. اضغط F1 لعرض شرح الخيار.",
