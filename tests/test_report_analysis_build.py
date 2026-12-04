@@ -59,13 +59,14 @@ class AnalysisBuildReportTests(unittest.TestCase):
             self.assertEqual(refreshed["analysis_build"], {"version": __version__})
             self.assertIs(refreshed["review_state"]["unblinded"], False)
             saved_view = Path(refreshed["local_paths"]["report_html"])
-            self.assertNotEqual(saved_view, old_html)
+            self.assertFalse(saved_view.samefile(old_html))
             self.assertIn("source revision not recorded", saved_view.read_text(encoding="utf-8"))
             self.assertNotIn("b" * 40, saved_view.read_text(encoding="utf-8"))
             self.assertEqual({path: path.read_bytes() for path in preserved}, preserved)
 
             with patch("laserlab.app_api.write_json", side_effect=PermissionError("fixture folder read-only")):
                 original = app_api.load_latest_report(exp)
-            self.assertEqual(Path(original["local_paths"]["report_html"]), old_html)
+            # Windows temp paths may differ only in their short/long directory names.
+            self.assertTrue(Path(original["local_paths"]["report_html"]).samefile(old_html))
             self.assertNotIn("analysis_build", original)
             self.assertEqual({path: path.read_bytes() for path in preserved}, preserved)
