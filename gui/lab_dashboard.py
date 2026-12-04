@@ -1618,11 +1618,14 @@ class LabDashboardWindow(QMainWindow):
                 break
             widget = widget.parentWidget()
         dialog = QMessageBox(self)
+        # Top-level Qt dialogs do not inherit their parent's layout direction.
+        dialog.setLayoutDirection(self.layoutDirection())
         dialog.setWindowTitle(localized_label(self.language, "Control help"))
         dialog.setTextFormat(Qt.PlainText)
         dialog.setTextInteractionFlags(Qt.TextSelectableByKeyboard | Qt.TextSelectableByMouse)
         dialog.setText(description or localized_label(self.language, "Use Tab to move to a control. Press F1 for its description."))
         dialog.setStandardButtons(QMessageBox.Ok)
+        dialog.button(QMessageBox.Ok).setText(localized_label(self.language, "Close"))
         dialog.exec_()
 
     def _apply_style(self) -> None:

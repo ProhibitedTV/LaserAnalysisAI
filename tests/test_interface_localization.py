@@ -62,6 +62,27 @@ class InterfaceLocalizationTests(unittest.TestCase):
                 expected = Qt.RightToLeft if code == "ar" else Qt.LeftToRight
                 self.assertEqual(dialog.layoutDirection(), expected)
 
+    def test_control_help_dialog_uses_selected_direction_and_close_label(self):
+        window = self.window()
+        for code, direction, close in (
+            ("ar", Qt.RightToLeft, "إغلاق"),
+            ("de", Qt.LeftToRight, "Schließen"),
+            ("en", Qt.LeftToRight, "Close"),
+        ):
+            with self.subTest(language=code):
+                window._change_language(code)
+                window.setup_steps.setCurrentIndex(1)
+                shown = []
+                with patch.object(QApplication, "focusWidget", return_value=window.kind_combo), patch.object(
+                    QMessageBox, "exec_", new=lambda dialog: shown.append(dialog)
+                ):
+                    window._show_control_help()
+                self.assertEqual(len(shown), 1)
+                dialog = shown[0]
+                self.assertEqual(dialog.layoutDirection(), direction)
+                self.assertEqual(dialog.button(QMessageBox.Ok).text(), close)
+                self.assertEqual(dialog.text(), window.kind_combo.accessibleDescription())
+
     def test_missing_capture_guidance_is_localized_without_rewriting_unknown_errors(self):
         window = self.window()
         for code, expected in (
