@@ -635,10 +635,16 @@ def report_badges(run_record: dict[str, Any]) -> list[str]:
     if run_record.get("experiment_purpose") == "demo":
         badges.append("practice demo only")
     badges.append("candidate FDR not estimated")
-    if aggregate.get("calibration_passed"):
-        badges.append("calibration passed")
-    elif aggregate.get("synthetic_positive_count", 0) > 0:
-        badges.append("calibration failed")
+    if aggregate.get("synthetic_positive_count", 0) > 0:
+        # An unscored synthetic positive cannot establish a failed calibration.
+        # This is a diagnostic of the run, not the availability of font files.
+        calibration = aggregate.get("calibration_passed")
+        if calibration is True:
+            badges.append("synthetic calibration passed")
+        elif calibration is False:
+            badges.append("synthetic calibration failed")
+        else:
+            badges.append("synthetic calibration unavailable")
     if is_unblinded(run_record) and aggregate.get("control_count", 0) > 0:
         badges.append("empirical matched controls declared")
     if is_unblinded(run_record) and aggregate.get("inference", {}).get("status") != "tested":
