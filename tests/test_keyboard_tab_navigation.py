@@ -1,5 +1,6 @@
 """Keyboard navigation must not open a tab hidden by the blind review."""
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -48,3 +49,19 @@ class KeyboardTabNavigationTests(unittest.TestCase):
         self.assertFalse(window.complete_review_button.isEnabled())
         self.assertEqual(window.complete_review_button.text(), "Revisión completa")
         self.assertFalse(window.tabs.isTabVisible(0))
+
+
+    def test_completing_the_review_moves_focus_without_revealing_sources(self):
+        window = self.make_window()
+        window.experiment_dir = Path(".")
+        sealed = {"review_state": {"unblinded": False}, "review_session": {"complete": True}}
+        window._populate_report({"review_state": {"unblinded": False}})
+        with patch("gui.lab_dashboard.app_api.complete_review") as complete, patch.object(
+            window, "refresh_review", side_effect=lambda **_: window._populate_report(sealed)
+        ):
+            window.complete_review_button.setFocus()
+            QTest.keyClick(window.complete_review_button, Qt.Key_Space)
+        complete.assert_called_once()
+        self.assertTrue(window.unblind_button.hasFocus())
+        self.assertFalse(window.tabs.isTabVisible(0))
+        self.assertIn("source roles sealed", window.review_state_label.text())

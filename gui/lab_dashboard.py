@@ -2367,7 +2367,10 @@ class LabDashboardWindow(QMainWindow):
         try:
             app_api.complete_review(experiment)
             self.refresh_review(silent=True)
-            self.status.showMessage("Blind review marked complete")
+            if self.unblind_button.isVisible() and self.unblind_button.isEnabled():
+                self.unblind_button.setFocus(Qt.TabFocusReason)
+                self.dashboard_scroll.ensureWidgetVisible(self.unblind_button)
+            self.status.showMessage(localized_label(self.language, "Blind review marked complete"))
         except Exception as exc:
             self._error(str(exc))
 
@@ -2845,7 +2848,7 @@ class LabDashboardWindow(QMainWindow):
         self._populate_report(report)
         if self.experiment_dir:
             self._populate_captures(app_api.create_experiment(self.experiment_dir))
-        self.tabs.setCurrentIndex(2)
+        self._jump_to_tab(2)
         self.run_log.append("Review unblinded. Matched-control statistics computed.")
         self.status.showMessage("Review unblinded")
 
