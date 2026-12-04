@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from laserlab import __version__
+from laserlab import __version__, app_api
+from laserlab.artifacts import load_json, write_json
 from laserlab.ingest import init_experiment
 from laserlab.pipeline import run_experiment
 from laserlab.report import build_report
@@ -33,3 +34,38 @@ class AnalysisBuildReportTests(unittest.TestCase):
                 old = build_report(exp, run_dir, run)
                 self.assertEqual(old["analysis_build"], {"version": __version__})
                 self.assertIn("source revision not recorded", (run_dir / "report.html").read_text(encoding="utf-8"))
+
+    def test_opening_legacy_report_adds_a_read_only_provenance_view(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "synthetic"
+            source.mkdir()
+            fixture = Path(__file__).resolve().parents[1] / "docs" / "field-test" / "geometric.png"
+            (source / "probe.png").write_bytes(fixture.read_bytes())
+            exp = root / "experiment"
+            init_experiment(source, "image-set", "laser", exp)
+            run = run_experiment(exp, profile_name="baseline", control_generation="none")
+            run_dir = exp / "runs" / run["run_id"]
+            old_json, old_html, original_results = (run_dir / name for name in ("report.json", "report.html", "results.json"))
+            legacy = load_json(old_json)
+            legacy.pop("analysis_build", None)
+            write_json(old_json, legacy)
+            old_html.write_text("<html><body>Original legacy report</body></html>", encoding="utf-8")
+            preserved = {path: path.read_bytes() for path in (old_json, old_html, original_results)}
+
+            with patch("laserlab.diagnostics.embedded_build_identity",
+                       return_value={"version": __version__, "source_revision": "b" * 40}):
+                refreshed = app_api.load_latest_report(exp)
+            self.assertEqual(refreshed["analysis_build"], {"version": __version__})
+            self.assertIs(refreshed["review_state"]["unblinded"], False)
+            saved_view = Path(refreshed["local_paths"]["report_html"])
+            self.assertNotEqual(saved_view, old_html)
+            self.assertIn("source revision not recorded", saved_view.read_text(encoding="utf-8"))
+            self.assertNotIn("b" * 40, saved_view.read_text(encoding="utf-8"))
+            self.assertEqual({path: path.read_bytes() for path in preserved}, preserved)
+
+            with patch("laserlab.app_api.write_json", side_effect=PermissionError("fixture folder read-only")):
+                original = app_api.load_latest_report(exp)
+            self.assertEqual(Path(original["local_paths"]["report_html"]), old_html)
+            self.assertNotIn("analysis_build", original)
+            self.assertEqual({path: path.read_bytes() for path in preserved}, preserved)
