@@ -59,6 +59,7 @@ from laserlab.report import font_control_html, pair_quality_html
 from laserlab.replication import comparison_html
 from laserlab.catalog_cache import CatalogCache, refresh_catalog, open_saved_catalog
 from laserlab.diagnostics import (
+    _opencv_import_record,
     collect_diagnostics,
     configure_logging,
     export_support_bundle as write_support_bundle,
@@ -2136,6 +2137,20 @@ class LabDashboardWindow(QMainWindow):
         )
 
         def task() -> dict[str, Any]:
+            # On source Linux installs an incomplete native runtime can
+            # terminate the whole process, even from a background thread.
+            # Probe it out of process before reading or staging any media.
+            media_runtime = _opencv_import_record()
+            if media_runtime.get("status") == "failed":
+                raise RuntimeError(
+                    "LaserLab could not load its image and video tools. No capture was added. "
+                    "Open Help > System Check and review the Troubleshooting guide for your installation."
+                )
+            if media_runtime.get("status") == "timeout":
+                raise RuntimeError(
+                    "The image and video tools did not respond. No capture was added. "
+                    "Try again, or open Help > System Check if it keeps happening."
+                )
             return app_api.add_capture(**capture_options)
 
         self._run_worker("Adding capture", task, self._capture_added)

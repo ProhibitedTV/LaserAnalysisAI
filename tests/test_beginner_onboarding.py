@@ -179,6 +179,35 @@ class BeginnerOnboardingTests(unittest.TestCase):
         error.assert_called_once()
         self.assertIn("matched comparison", self.window.status.currentMessage().lower())
 
+    def test_add_capture_stops_before_import_when_native_runtime_probe_fails(self) -> None:
+        images = self.root / "synthetic"
+        images.mkdir()
+        fixture = Path(__file__).resolve().parents[1] / "docs" / "field-test" / "geometric.png"
+        (images / "probe.png").write_bytes(fixture.read_bytes())
+        self.window.kind_combo.setCurrentIndex(self.window.kind_combo.findData("image-set"))
+        self.window.source_path.setText(str(images))
+
+        def submit():
+            self.window.add_capture()
+            deadline = monotonic() + 15
+            while self.window.worker is not None and monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertIsNone(self.window.worker)
+
+        with patch("gui.lab_dashboard._opencv_import_record",
+                   side_effect=[{"status": "failed", "failure": "shared_library_load_failed"},
+                                {"status": "available"}]), patch.object(self.window, "_error") as errors:
+            submit()
+            self.assertFalse(load_manifest(self.window.experiment_dir)["captures"])
+            self.assertEqual(self.window.source_path.text(), str(images))
+            errors.assert_called_once()
+            self.assertIn("could not load its image and video tools", errors.call_args.args[0])
+            self.assertIn("No capture was added", errors.call_args.args[0])
+            submit()
+
+        self.assertEqual(len(load_manifest(self.window.experiment_dir)["captures"]), 1)
+        errors.assert_called_once()
+
     def test_empty_source_does_not_implicitly_create_experiment(self) -> None:
         self.assertFalse((self.root / "my-first-experiment").exists())
         with patch.object(self.window, "_error") as error, patch.object(
