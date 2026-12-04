@@ -659,6 +659,35 @@ class BeginnerOnboardingTests(unittest.TestCase):
         information.assert_called_once()
         self.assertIn("NOT matched scientific controls", information.call_args.args[2])
 
+    def test_log_folder_failure_is_reported_without_exposing_the_local_path(self) -> None:
+        state = self.root / "synthetic-private-folder-name"
+        state.write_text("not a directory", encoding="utf-8")
+        with patch("gui.lab_dashboard.get_state_dir", return_value=state), patch(
+            "gui.lab_dashboard.QDesktopServices.openUrl"
+        ) as open_url, patch.object(self.window, "_error") as error:
+            self.window.open_log_folder()
+        open_url.assert_not_called()
+        error.assert_called_once()
+        self.assertIn("could not open its log folder", error.call_args.args[0])
+        self.assertNotIn(state.name, error.call_args.args[0])
+        self.assertEqual(state.read_text(encoding="utf-8"), "not a directory")
+
+    def test_log_folder_menu_reports_a_missing_file_manager_and_allows_retry(self) -> None:
+        state = self.root / "state"
+        action = next(
+            action for menu in self.window.menuBar().actions() if menu.menu() is not None
+            for action in menu.menu().actions() if action.text() == "Open Log Folder"
+        )
+        with patch("gui.lab_dashboard.get_state_dir", return_value=state), patch(
+            "gui.lab_dashboard.QDesktopServices.openUrl", side_effect=[False, True]
+        ) as open_url, patch.object(self.window, "_error") as error:
+            action.trigger()
+            action.trigger()
+        self.assertEqual(open_url.call_count, 2)
+        self.assertEqual(Path(open_url.call_args.args[0].toLocalFile()).resolve(), (state / "logs").resolve())
+        error.assert_called_once()
+        self.assertIn("file manager", error.call_args.args[0])
+
     def test_support_link_opens_only_fixed_url_without_experiment_data(self) -> None:
         from gui.lab_dashboard import ISSUE_FORMS_PAGE
         with patch("gui.lab_dashboard.QDesktopServices.openUrl", return_value=True) as open_url:

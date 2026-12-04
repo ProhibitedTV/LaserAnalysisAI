@@ -2097,9 +2097,15 @@ class LabDashboardWindow(QMainWindow):
             self._error(f"Support bundle export failed: {exc}")
 
     def open_log_folder(self) -> None:
-        path = get_state_dir() / "logs"
-        path.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.resolve())))
+        try:
+            path = get_state_dir() / "logs"
+            path.mkdir(parents=True, exist_ok=True)
+            folder_url = QUrl.fromLocalFile(str(path.resolve()))
+        except (OSError, RuntimeError):
+            self._error("LaserLab could not open its log folder. The folder may be missing or not writable.")
+            return
+        if not QDesktopServices.openUrl(folder_url):
+            self._error("LaserLab could not open the log folder in your file manager.")
 
     def show_about(self) -> None:
         QMessageBox.information(
