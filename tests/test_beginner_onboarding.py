@@ -208,6 +208,23 @@ class BeginnerOnboardingTests(unittest.TestCase):
         self.assertEqual(len(load_manifest(self.window.experiment_dir)["captures"]), 1)
         errors.assert_called_once()
 
+    def test_add_capture_stops_if_native_check_cannot_start(self) -> None:
+        self.window.source_path.setText(str(self.root / "synthetic-video.mp4"))
+        with patch("gui.lab_dashboard._opencv_import_record", return_value={"status": "probe_failed"}), patch(
+            "gui.lab_dashboard.app_api.add_capture"
+        ) as add, patch.object(self.window, "_error") as error:
+            self.window.add_capture()
+            deadline = monotonic() + 15
+            while self.window.worker is not None and monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertIsNone(self.window.worker)
+            add.assert_not_called()
+            error.assert_called_once()
+            self.assertIn("could not check its image and video tools", error.call_args.args[0])
+            self.assertIn("No capture was added", error.call_args.args[0])
+            self.assertFalse(load_manifest(self.window.experiment_dir)["captures"])
+            self.assertTrue(self.window.source_path.text().endswith("synthetic-video.mp4"))
+
     def test_empty_source_does_not_implicitly_create_experiment(self) -> None:
         self.assertFalse((self.root / "my-first-experiment").exists())
         with patch.object(self.window, "_error") as error, patch.object(

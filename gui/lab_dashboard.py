@@ -2151,6 +2151,11 @@ class LabDashboardWindow(QMainWindow):
                     "The image and video tools did not respond. No capture was added. "
                     "Try again, or open Help > System Check if it keeps happening."
                 )
+            if media_runtime.get("status") == "probe_failed":
+                raise RuntimeError(
+                    "LaserLab could not check its image and video tools. No capture was added. "
+                    "Try again, or open Help > System Check if it keeps happening."
+                )
             return app_api.add_capture(**capture_options)
 
         self._run_worker("Adding capture", task, self._capture_added)
