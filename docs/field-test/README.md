@@ -1,26 +1,17 @@
 # Native OCR field test (synthetic images only)
 
+**English** · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md)
+
 Use these two artificial images to check that the installed executable can run
 CodeOfReality template comparisons without Tesseract or private research media.
 Neither file has a known encoded-text label. This is a software field check,
 not an independent scientific experiment.
 
-## 1. Obtain an identified candidate
+## 1. Download and identify your build
 
-[Four-platform candidate run 45435587461](https://github.com/ProhibitedTV/LaserAnalysisAI/actions/runs/45435587461)
-passed all four automated native builds on November 24, 2026. Its package
-names contain source revision prefix `2453932af635`. This historical candidate
-predates later OCR changes; do not confuse it with the final integrated build.
-Prefer a newer fully qualified candidate when available. GitHub Actions
-artifact downloads may require signing in and expire.
+Start with the [latest stable release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest). Choose the native ZIP and matching `.zip.sha256` for your platform. Follow the [download and checksum instructions](../getting-started/README.md#download-and-verify) before opening it. Extract the ZIP into a new folder; keep existing installations and experiment folders intact.
 
-Choose the matching platform and extract the artifact, which contains a native
-ZIP and its `.sha256` sidecar. Check the native ZIP's SHA-256 against the sidecar
-before extracting it. On Windows, use `Get-FileHash -Algorithm SHA256 <zip-file>`
-in PowerShell; on Linux use `sha256sum <zip-file>`; on macOS use
-`shasum -a 256 <zip-file>`. Inspect the extracted `BUILD-INFO.json` for version,
-source_revision, target and build_channel. Keep older installs and experiment
-folders intact; extract the candidate into a new folder.
+Check `BUILD-INFO.json` for `version`, `source_revision`, `target`, and `build_channel`. If testing a development candidate instead, use its own matching ZIP and checksum and record the build identity rather than relying on the version number. GitHub Actions artifacts may require signing in and expire.
 
 ## 2. Desktop check
 
@@ -33,8 +24,8 @@ A missing Tesseract installation is not a missing reference font.
 ## 3. Optional CLI check
 
 Save the raw [blank.pgm](blank.pgm) and [geometric.pgm](geometric.pgm)
-files in the extracted candidate folder. They are plain-text portable graymap
-images, not captures. Use a terminal opened in the extracted candidate folder.
+files in the extracted application folder. They are plain-text portable graymap
+images, not captures. Use a terminal opened in the extracted application folder.
 
 Windows PowerShell:
 
@@ -56,9 +47,7 @@ Expected: seven verified fonts and seven distinct
 `codeofreality-template:<variant>` attempts for each image. The blank image
 should abstain with no text and no glyph boxes. The geometric image can produce
 either a match or abstention; it has no validated target label. Check
-`available` and `failure_reason` independently of text. Older candidate
-revisions can still echo English in shared settings; newer builds containing
-#100 should report null language and script for template attempts.
+`available` and `failure_reason` independently of text. The reference matcher should report null language and script. It is separate from Tesseract; its blank-image abstention is not a failure.
 
 ## 4. Record results
 
@@ -72,9 +61,6 @@ revisions can still echo English in shared settings; newer builds containing
 - Old install still present, if applicable:
 - Exact steps and sanitized error message:
 
-Report software issues to [#96](https://github.com/ProhibitedTV/LaserAnalysisAI/issues/96)
-or the [first-user issue #48](https://github.com/ProhibitedTV/LaserAnalysisAI/issues/48).
-If additional support data is needed, review the redacted Help > Export Support
-Bundle before sharing. Do not attach private recordings, participant details,
+[Report software issues](https://github.com/ProhibitedTV/LaserAnalysisAI/issues/new/choose). If additional support data is needed, review the redacted **Help > Export Support Bundle** before sharing. Do not attach private recordings, participant details,
 or research/review ZIPs. A completed field check does not validate OCR accuracy
 on laser footage.
