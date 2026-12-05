@@ -2,6 +2,8 @@
 
 [English](README.md) · **Español** · [Português (Brasil)](README.pt-BR.md)
 
+[Comparar fuentes de referencia específicas](font-subsets.es.md)
+
 Usa estas dos imágenes artificiales para comprobar que el ejecutable instalado puede comparar plantillas de CodeOfReality sin Tesseract ni material privado de investigación. Ninguno de los archivos tiene una etiqueta de texto codificado conocida. Es una prueba de funcionamiento, no un experimento científico independiente.
 
 ## 1. Descargar e identificar la compilación
