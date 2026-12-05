@@ -1,6 +1,6 @@
 # Primeiros passos com o LaserLab
 
-[English](README.md) · [Español](README.es.md) · **Português (Brasil)** · [Français](README.fr.md)
+[English](README.md) · [Español](README.es.md) · **Português (Brasil)** · [Français](README.fr.md) · [Deutsch](README.de.md)
 
 O LaserLab analisa imagens e gravações no seu próprio computador. Ele compara padrões em gravações de luz laser com controles equivalentes. Comece pela demonstração incluída: você não precisa de um laser, de gravações particulares, de uma conta na nuvem nem do Tesseract.
 
