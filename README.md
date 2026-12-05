@@ -28,15 +28,17 @@ install intact. Native bundles do not require a separate Python installation.
 | Mac with Intel processor | `macos-x86_64.zip` | `LaserLab.app` |
 | Mac with Apple Silicon | `macos-arm64.zip` | `LaserLab.app` |
 
-See the [native field-check instructions](docs/field-test/README.md) for
-checksum commands and a safe synthetic OCR test on your own machine. If the
+See the [getting-started guide](docs/getting-started/README.md#download-and-verify) for
+checksum commands and the [native OCR field check](docs/field-test/README.md) to test the installation with synthetic images. If the
 app fails to open, see [Troubleshooting](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki/Troubleshooting)
 before changing system security settings.
 
-**Use the version shown on the release page and in the executable.** This
-source tree is v0.9.9; a development candidate is not an official release.
-[Release history](https://github.com/ProhibitedTV/LaserAnalysisAI/releases)
-is the authoritative list of published downloads.
+**Use the version shown on the release page and in the executable.** The
+[v0.9.9 stable release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.9)
+contains four native ZIPs and a checksum for each. An Actions artifact or a
+source checkout is not a published release, even if it shows the same version
+number. Compare the executable's build identity in **Help > System Check** or
+`BUILD-INFO.json` when reporting a problem.
 
 ## First experiment
 
@@ -64,8 +66,14 @@ Tesseract remains separate. See the [specific-font field check](docs/field-test/
   diagnostics. Native checks exercise the font picker and all three font
   comparison commands with synthetic controls.
 
-These changes do not establish empirical recognition accuracy or resolve the
-reported installation behavior. See the [draft release notes](docs/releases/v0.9.9-draft-notes.md).
+These changes do not establish recognition accuracy on recorded footage or resolve the
+reported installation behavior. See the [published release notes](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.9).
+
+**Documentation vs. app languages:** The getting-started and synthetic OCR guides
+are available in Spanish and Brazilian Portuguese. They retain the English labels
+shown in the stable app. The [desktop accessibility and language preview](https://github.com/ProhibitedTV/LaserAnalysisAI/pull/118)
+is still in development and is not part of v0.9.9. Translating the documentation
+or interface does not install OCR language models.
 
 ## LaserLab Dashboard
 
@@ -79,7 +87,7 @@ Native release bundles contain:
 - `LaserLabCLI` (`LaserLabCLI.exe` on Windows): command-line interface for scripted workflows.
 - `sample_media/`: redistributable public optical/interference fixture clips.
 - `BUILD-INFO.json`: version, source commit/tree, candidate/release channel, target and build environment.
-- New candidate bundles also include `SHA256SUMS`, with a separate `.zip.sha256` for the archive.
+- `SHA256SUMS`: file checksums inside the bundle. A separate `.zip.sha256` covers the whole archive.
 
 The desktop workflow is deliberately narrow:
 
@@ -263,12 +271,10 @@ wordmark changes neither Tesseract's language nor the experimental OCR mode.
 
 For a report that only shows English OCR output:
 
-1. Check **Help > System Check** and the **About** version in the GUI. New
-   builds after [issue #96](https://github.com/ProhibitedTV/LaserAnalysisAI/issues/96)
-   report CodeOfReality selection and per-font reference readiness separately
-   from Tesseract in v0.9.8. Older builds such as v0.9.7 do not include this
-   expanded System Check; verify which build actually ran. A previous source
-   checkout or an older app folder can coexist with a newer download.
+1. Check **Help > System Check** and the **About** version in the GUI. In
+   v0.9.9, the build identity, selected CodeOfReality references, and per-font
+   readiness are reported separately from Tesseract. If those fields are
+   missing, check whether you opened an older install or source checkout.
 2. In a source checkout, run `python -m laserlab.cli font-verify --require-all`
    to verify all seven reviewed references. In a native release, use its
    packaged `LaserLabCLI font-verify --require-all` executable.
@@ -291,7 +297,7 @@ For a report that only shows English OCR output:
    keep original recordings and review exports private.
 
 The local CLI also provides `python -m laserlab.cli diagnostics --format json`.
-New builds report `ocr.codeofreality.selection`, `selected_variants`,
+The v0.9.9 CLI reports `ocr.codeofreality.selection`, `selected_variants`,
 `verified_variants`, and `variant_statuses` without user font paths.
 Version/release comparisons must use the actual built executable, not the
 README version alone. For an installation check, use the [native synthetic
@@ -413,36 +419,44 @@ LaserLab can optionally **browse published Veilbreak protocols and experiments**
 
 See the [Researcher Workflow](docs/researcher_workflow.md) for the complete dashboard flow, capture guidance, interpretation rules, sharing steps, and platform troubleshooting.
 
-Use Python 3.10 or 3.11. On this workstation, the preferred interpreter is:
+To run the source checkout, use Python 3.10 or 3.11 from the repository root.
+Create and activate a virtual environment using **one** of the blocks below.
+
+Windows PowerShell (with the Python launcher installed):
 
 ```powershell
-$PY = "C:\Users\RhythmicCarnage\AppData\Local\Programs\Python\Python310\python.exe"
-& $PY -m pip install -r requirements.txt
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 ```
 
-Run the dashboard from source:
+Linux or macOS (Bash or Zsh):
 
-```powershell
-& $PY main.py
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
 ```
 
-Run tests:
+If using Python 3.10, replace `3.11` with `3.10` in the matching command.
+With the environment active, install dependencies and open the dashboard:
 
-```powershell
-& $PY -m unittest discover -s tests
+```sh
+python -m pip install -r requirements.txt
+python main.py
 ```
 
-Check an installation or create a local support bundle with path redaction. Review its diagnostics and log before sharing:
+Run the test suite, check the installation, or create a local support bundle.
+Review the redacted diagnostics and log before sharing:
 
-```powershell
-& $PY -m laserlab.cli diagnostics --format json
-& $PY -m laserlab.cli support-bundle --output LaserLab-support.zip
+```sh
+python -m unittest discover -s tests
+python -m laserlab.cli diagnostics --format json
+python -m laserlab.cli support-bundle --output LaserLab-support.zip
 ```
 
-Run the bundled demo through the same API layer used by the dashboard:
+Run the bundled demo through the same API used by the dashboard:
 
-```powershell
-.\scripts\run_fixture_demo.ps1 -Experiment experiments\release-demo -MaxFrames 2 -Profile wide -Protocol anomaly
+```sh
+python scripts/run_fixture_demo.py --experiment experiments/release-demo --max-frames 2 --profile wide --protocol anomaly
 ```
 
 ## Protocol Presets
@@ -452,7 +466,7 @@ Run the bundled demo through the same API layer used by the dashboard:
 - `OCR / symbol recovery`: scored code-like ROIs, normalized optional OCR attempts, connected components, and synthetic known-text calibration.
 - `General anomaly scan`: broad texture, edge, OCR, and persistence sweep with strict false-positive language.
 
-Each preset writes a sealed review first. The manifest, report, results, CSV, HTML, and review bundle omit labels, source paths, provenance, and raw media. Setup and Run remain locked until the reviewer marks inspection complete and explicitly chooses **Unblind and compare**.
+Each preset starts with a sealed review. Blinded review bundles omit source attribution and raw recordings, but can contain evidence crops. Keep the working experiment folder private, and review exported files before sharing. Explicitly complete the review and choose **Unblind and compare** to reveal attribution.
 
 ## Primary Capture Model
 
@@ -476,65 +490,67 @@ Export contains an optional collapsed local-data panel for user-supplied communi
 
 ## CLI Workflow
 
-Create or append captures to an experiment:
+With the virtual environment active, create or append captures to an experiment.
+Replace the example source paths with your files or directories:
 
-```powershell
-& $PY -m laserlab.cli init --source C:\captures\laser --kind image-set --label laser --experiment experiments\trial-001
-& $PY -m laserlab.cli init --source C:\captures\control --kind image-set --label matched_control --experiment experiments\trial-001
+```sh
+python -m laserlab.cli init --source captures/laser --kind image-set --label laser --experiment experiments/trial-001
+python -m laserlab.cli init --source captures/control --kind image-set --label matched_control --experiment experiments/trial-001
 ```
 
-For video sources, use `--all-frames` to turn the frame dial fully open:
+For video inputs, use `--all-frames` to disable sampling, with `--max-frames`
+setting an explicit cap:
 
-```powershell
-& $PY -m laserlab.cli init --source C:\captures\laser.mp4 --kind video --label laser --experiment experiments\trial-001 --sampling-profile wide --all-frames --max-frames 500
+```sh
+python -m laserlab.cli init --source captures/laser.mp4 --kind video --label laser --experiment experiments/trial-001 --sampling-profile wide --all-frames --max-frames 500
 ```
 
 Sampling profiles are `quick`, `baseline`, `wide`, and `exhaustive`. Near-duplicate frames are suppressed by default using perceptual similarity plus brightness tolerance; use `--keep-duplicates` only when repeated identical frames are part of the planned analysis. `--sampling-mode scene_change` is available for long recordings with sparse transitions.
 
 Run blinded analysis:
 
-```powershell
-& $PY -m laserlab.cli run --experiment experiments\trial-001 --profile baseline --blind-seed 123
+```sh
+python -m laserlab.cli run --experiment experiments/trial-001 --profile baseline --blind-seed 123
 ```
 
 After candidate review is complete, explicitly reveal attribution and compute matched-control statistics:
 
-```powershell
-& $PY -m laserlab.cli unblind --experiment experiments\trial-001
+```sh
+python -m laserlab.cli unblind --experiment experiments/trial-001
 ```
 
 Run a wider preprocessing sweep:
 
-```powershell
-& $PY -m laserlab.cli run --experiment experiments\trial-001 --profile wide --protocol diffraction --blind-seed 123
+```sh
+python -m laserlab.cli run --experiment experiments/trial-001 --profile wide --protocol diffraction --blind-seed 123
 ```
 
 Regenerate the latest report:
 
-```powershell
-& $PY -m laserlab.cli report --experiment experiments\trial-001 --format both
+```sh
+python -m laserlab.cli report --experiment experiments/trial-001 --format both
 ```
 
 List or describe protocol presets:
 
-```powershell
-& $PY -m laserlab.cli protocols list
-& $PY -m laserlab.cli protocols describe speckle
+```sh
+python -m laserlab.cli protocols list
+python -m laserlab.cli protocols describe speckle
 ```
 
 Export a local-first community review bundle:
 
-```powershell
-& $PY -m laserlab.cli bundle --experiment experiments\trial-001 --output exports\trial-001-review.zip
+```sh
+python -m laserlab.cli bundle --experiment experiments/trial-001 --output exports/trial-001-review.zip
 ```
 
 For an unblinded experiment containing participant, subjective, or imported community context, review privacy and redaction first, then add `--acknowledge-privacy`.
 
 List or fetch fixture media:
 
-```powershell
-& $PY -m laserlab.cli fixtures list --include-restricted
-& $PY -m laserlab.cli fixtures fetch --output sample_media
+```sh
+python -m laserlab.cli fixtures list --include-restricted
+python -m laserlab.cli fixtures fetch --output sample_media
 ```
 
 ## Outputs
