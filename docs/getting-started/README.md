@@ -1,6 +1,6 @@
 # LaserLab: getting started
 
-**English** · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md)
+**English** · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
 LaserLab analyzes images and recordings on your own computer. It compares patterns in laser-light footage with matched controls. Start with the bundled demo: you don't need a laser, private recordings, a cloud account, or Tesseract.
 
