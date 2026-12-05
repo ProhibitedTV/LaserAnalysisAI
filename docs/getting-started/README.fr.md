@@ -1,6 +1,6 @@
 # Premiers pas avec LaserLab
 
-[English](README.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · **Français** · [Deutsch](README.de.md)
+[English](README.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · **Français** · [Deutsch](README.de.md) · [العربية](README.ar.md)
 
 LaserLab analyse des images et des enregistrements sur votre propre ordinateur. Il compare les motifs observés sur des enregistrements de lumière laser à ceux de témoins appariés. Commencez par la démonstration intégrée : vous n’avez besoin ni d’un laser, ni d’enregistrements privés, ni d’un compte cloud, ni de Tesseract.
 
