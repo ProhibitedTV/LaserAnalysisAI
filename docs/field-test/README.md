@@ -2,6 +2,8 @@
 
 **English** · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md)
 
+[Compare specific reference fonts](font-subsets.md)
+
 Use these two artificial images to check that the installed executable can run
 CodeOfReality template comparisons without Tesseract or private research media.
 Neither file has a known encoded-text label. This is a software field check,

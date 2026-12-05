@@ -1,17 +1,17 @@
 # Compare specific CodeOfReality reference fonts
 
-Use this check with a build that includes the font picker from [PR #110](https://github.com/ProhibitedTV/LaserAnalysisAI/pull/110). The v0.9.8 release can run the [all-font field check](README.md), but it does not have this picker or accept a comma-separated subset.
+**English** · [Español](font-subsets.es.md) · [Português (Brasil)](font-subsets.pt-BR.md)
 
-## Tested candidate
+Use the [stable v0.9.9 release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.9) or a later published build that includes the v0.9.9 font picker. Stable v0.9.8 can run the [all-font field check](README.md), but it does not have this picker or accept a comma-separated subset.
 
-[Cross-platform Actions run 47127743932](https://github.com/ProhibitedTV/LaserAnalysisAI/actions/runs/47127743932) tested PR head `a43553c09cad` on Windows x86-64, Linux x86-64, and both Mac architectures. On that run, choose the `LaserLab-<platform>` artifact for your computer. Its ZIP and SHA-256 sidecar are inside the downloaded artifact.
+## Verify your installation
 
-For this run, the inner ZIP name starts with `LaserLab-v0.9.8-candidate-d4c13ce7046f-`. Check the inner ZIP against its sidecar before extracting it into a new folder. In `BUILD-INFO.json`, expect `build_channel: candidate` and `source_revision: d4c13ce7046f3dfb8cdd055dab60a512a448fab5`. That is the tested merge revision, not the PR head. The version number alone does not distinguish this candidate from stable v0.9.8. If Actions has expired the artifact, use a newer passing PR #110 run and check its own archive identity instead.
+Download the native ZIP for your platform and verify its SHA-256 before extracting to a new folder. See the [checksum instructions](../getting-started/README.md#download-and-verify). Launch the executable from that folder and confirm its version and build identity in **Help > System Check** or the bundled `BUILD-INFO.json`. An Actions artifact with the same version label is not the published release.
 
 ## Desktop
 
-1. Open the candidate and check **Help > System Check**. It lists local font verification separately from Tesseract, whose default language is English. Newer builds also show **Build** and **Source revision** for the executable that actually opened. If the identity is unavailable, use the archive's `BUILD-INFO.json` and confirm which executable you launched.
-2. Open **Appearance > OCR reference fonts…**. Choose **Oracle** and **Classic OTF**, leave the other boxes unchecked, and click **OK**. This opts in for the next analysis in this session without changing the wordmark or Tesseract. Newer candidates show each reference’s local readiness before you choose. To turn off comparisons, clear every box.
+1. Open LaserLab and check **Help > System Check**. It lists local font verification separately from Tesseract, whose default language is English. Newer builds also show **Build** and **Source revision** for the executable that actually opened. If the identity is unavailable, use the archive's `BUILD-INFO.json` and confirm which executable you launched.
+2. Open **Appearance > OCR reference fonts…**. Choose **Oracle** and **Classic OTF**, leave the other boxes unchecked, and click **OK**. This opts in for the next analysis in this session without changing the wordmark or Tesseract. Check the local readiness shown for each reference before you choose. To turn off comparisons, clear every box.
 3. Make a new test experiment with these two local synthetic PNGs: [geometric.png](geometric.png) in one folder and [blank.png](blank.png) in another. Under **Add Capture**, use **Image Set** to add the geometric folder as the laser input and the blank folder as its declared matched-control input. These labels exercise the software, not the research claim. Run the analysis; if asked, proceed as exploratory. In **Review**, select a candidate. The saved selection should list just the two references, even if you later change the picker. **Abstained** means the reference ran but found no unambiguous match; **unavailable** means the comparison could not run; **selected, no attempt recorded** means there is no attempt for that font on the selected candidate.
 4. Source roles stay sealed in Review. Click **Mark review complete**, then **Unblind and compare**. Open **Review > Font comparison summary** or the HTML report to see exploratory counts by source class. Generated null probes remain separate from empirical matched controls. Counts are attempts, not independent trials.
 
@@ -46,4 +46,4 @@ On Windows, replace `./LaserLabCLI` with `.\LaserLabCLI.exe`. The paired geometr
 
 All three commands report ordered `selected_references`. The expected SHA-256 identifies the reviewed font even if it was unavailable. Check execution status separately.
 
-If you see English OCR instead, capture the exact executable/version, which command or menu you used, and the sanitized engine IDs or error. Follow the [reporting instructions](README.md#4-record-results) without sending private media or experiment archives. A passing field check verifies the software path, not recognition accuracy on real footage.
+If you see English OCR instead, check the engine ID. A `tesseract` attempt with language `eng` is normal for the separate English model. It does not mean that the reference selection was ignored. Confirm the experimental selection and start a new analysis; changing the picker does not change past results. If the expected template attempts are still missing, record the executable version, menu or command, and sanitized engine IDs or error. Follow the [reporting instructions](README.md#4-record-results) without sending private media or experiment archives. A passing field check verifies the software path, not recognition accuracy on real footage.
