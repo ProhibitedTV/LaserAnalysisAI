@@ -9,9 +9,12 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .branding import BRAND_FONT_VARIANTS
 from .artifacts import sha256_json
 from .capture_inference import STATISTICS_VERSION, sample_class
 from .capture_protocol import LASER_PATTERN_TYPES, SURFACE_TYPES
+from .font_control_summary import summarize_font_controls
+from .font_ocr import reference_font_identity
 from .manifest import DEFAULT_DETECTORS, latest_run_dir
 from .stats import EVIDENCE_THRESHOLDS, current_statistics, evidence_ladder
 from .metric_validity import METRIC_VALIDITY_VERSION
@@ -22,7 +25,14 @@ PROTOCOLS = {"anomaly", "diffraction", "speckle", "ocr"}
 
 
 def _number(value: Any, minimum: float | None = None) -> float | int | None:
-    return value if type(value) in (int, float) and math.isfinite(value) and (minimum is None or value >= minimum) else None
+    if type(value) not in (int, float) or (minimum is not None and value < minimum):
+        return None
+    try:
+        return value if math.isfinite(value) else None
+    except OverflowError:
+        # JSON can store integers beyond finite floating-point range. Treat
+        # such measurements as unknown instead of crashing the whole preview.
+        return None
 
 
 def _enum(value: Any, allowed: set[str]) -> str | None:
@@ -77,33 +87,88 @@ def _capture(record: dict, alias: str, include_hashes: bool) -> dict[str, Any]:
     return result
 
 
+def _font_exchange(saved: dict[str, Any]) -> dict[str, Any]:
+    """Export only reviewed reference identities and descriptive source-class counts."""
+    provenance = _obj(saved.get("font_ocr_provenance"))
+    if type(provenance.get("schema_version")) is not int or provenance["schema_version"] != 1:
+        return {"status": "selection_not_recorded"}
+    rows = provenance.get("selected_references")
+    if not isinstance(rows, list) or len(rows) > len(BRAND_FONT_VARIANTS):
+        return {"status": "reference_metadata_unverified"}
+    refs = []
+    versions = {}
+    for ref in rows:
+        ref = _obj(ref)
+        variant = ref.get("variant")
+        if not isinstance(variant, str) or variant not in BRAND_FONT_VARIANTS:
+            return {"status": "reference_metadata_unverified"}
+        expected = reference_font_identity(variant)
+        engine = expected["engine_id"]
+        if engine in versions or any(ref.get(key) != value for key, value in expected.items()):
+            return {"status": "reference_metadata_unverified"}
+        refs.append(expected)
+        versions[engine] = expected["engine_version"]
+    for record in saved.get("results", []):
+        attempts = record.get("ocr_attempts", [])
+        if not isinstance(attempts, list):
+            return {"status": "reference_metadata_unverified"}
+        for attempt in attempts:
+            engine = _obj(attempt).get("engine_id")
+            if not isinstance(engine, str):
+                return {"status": "reference_metadata_unverified"}
+            # An unselected template attempt contradicts the persisted
+            # selection, even if the recorded selection was empty.
+            if not engine.startswith("codeofreality-template:"):
+                continue
+            if engine not in versions or attempt.get("engine_version") != versions[engine]:
+                return {"status": "reference_metadata_unverified"}
+            available, reason, text = (attempt.get(key) for key in ("available", "failure_reason", "text"))
+            if (
+                (available is not None and type(available) is not bool)
+                or (reason is not None and not isinstance(reason, str))
+                or (text is not None and not isinstance(text, str))
+                or (available is True and not reason and "text" not in attempt)
+            ):
+                return {"status": "attempt_metadata_unverified"}
+    return {**summarize_font_controls(saved), "selected_references": refs}
+
+
 def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = False,
                      reference: dict[str, Any] | None = None) -> dict[str, Any]:
     """Read saved explicit-unblind artifacts; return an allow-listed review draft.
 
-    Never read media, source files, sealed maps, OCR text or participant reports.
+    Never open media or sealed maps, or export OCR text or participant reports.
     The internal snapshot and reference choices are not part of the document.
     """
     experiment_dir = Path(experiment_dir).resolve()
-    manifest_bytes = (experiment_dir / "manifest.json").read_bytes()
+    manifest_path = (experiment_dir / "manifest.json").resolve()
+    if not manifest_path.is_relative_to(experiment_dir):
+        raise ValueError("The saved manifest must stay within the selected experiment.")
+    manifest_bytes = manifest_path.read_bytes()
     manifest = json.loads(manifest_bytes)
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("outputs", {}), dict):
+        raise ValueError("Select an experiment with readable saved output metadata.")
     if manifest.get("outputs", {}).get("review_state") == "blinded":
         raise ValueError("Explicitly unblind the review before preparing a results exchange.")
-    results_path = (latest_run_dir(experiment_dir, manifest) / "results.json").resolve()
-    if not results_path.is_relative_to(experiment_dir):
-        raise ValueError("Run results must stay within the selected experiment.")
+    run_dir = latest_run_dir(experiment_dir, manifest)
+    results_path = (run_dir / "results.json").resolve()
+    if results_path.parent != run_dir:
+        raise ValueError("Run results must stay within the selected run folder.")
     result_bytes = results_path.read_bytes()
     saved = json.loads(result_bytes)
-    if _obj(saved.get("review_state")).get("unblinded") is not True:
+    if not isinstance(saved, dict) or _obj(saved.get("review_state")).get("unblinded") is not True:
         raise ValueError("An explicit unblinded saved run is required for a results exchange.")
+    if saved.get("run_id") != run_dir.name:
+        raise ValueError("Saved results do not match the selected run. Reopen the correct experiment.")
     if type(include_source_hashes) is not bool:
         raise ValueError("Choose explicitly whether recorded source hashes are included.")
     # Only IDs from references linked to this experiment can be selected. No
     # provider content, titles, author information or optical metadata is copied.
     choices = []
-    for item in manifest.get("external_dataset_references", []):
+    linked_references = manifest.get("external_dataset_references")
+    for item in linked_references if isinstance(linked_references, list) else []:
         item = _obj(item)
-        if (item.get("source") == "veilbreak" and item.get("record_type") in {"protocol", "experiment"}
+        if (item.get("source") == "veilbreak" and _enum(item.get("record_type"), {"protocol", "experiment"}) is not None
                 and type(item.get("record_id")) is int and item["record_id"] > 0):
             choice = {"source": "veilbreak", "record_type": item["record_type"], "record_id": item["record_id"]}
             if choice not in choices:
@@ -117,6 +182,8 @@ def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = Fals
     aggregate = _obj(run.get("aggregate_statistics"))
     inference = _obj(aggregate.get("inference"))
     configuration = _obj(run.get("analysis_configuration"))
+    detectors = configuration.get("detectors")
+    detector_names = detectors if isinstance(detectors, list) else []
     demo = run.get("experiment_purpose") == "demo" or manifest.get("experiment_purpose") == "demo"
     status = _enum(inference.get("status"), {"tested", "insufficient_independent_samples", "not_tested"})
     supported = aggregate.get("statistics_version") == STATISTICS_VERSION
@@ -163,7 +230,7 @@ def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = Fals
                    "protocol": _enum(run.get("protocol"), PROTOCOLS),
                    "primary_metric": _enum(aggregate.get("primary_metric"), METRICS),
                    "preprocessing_profile": _enum(run.get("profile"), {"baseline", "wide"}),
-                   "detectors": sorted({value for value in (configuration.get("detectors") or []) if isinstance(value, str)} & set(DEFAULT_DETECTORS)),
+                   "detectors": sorted({value for value in detector_names if isinstance(value, str)} & set(DEFAULT_DETECTORS)),
                    "preprocessing_intensity": _enum(configuration.get("preprocessing_intensity"), {"standard", "wide"}),
                    "control_generation": _enum(configuration.get("control_generation"), {"none", "standard", "strict"}),
                    "roi": {key: _number(roi.get(key), 0) for key in ("x", "y", "width", "height")},
@@ -184,6 +251,7 @@ def prepare_exchange(experiment_dir: Path, *, include_source_hashes: bool = Fals
                                     "sample_observations": _number(metric_validity.get("sample_observations"), 0),
                                     "unscored_sample_observations": _number(metric_validity.get("unscored_sample_observations"), 0)},
         "captures": captures,
+        "font_comparison": _font_exchange(saved),
         "privacy": {"source_hashes_included": include_source_hashes, "media_included": False,
                     "personal_identifiers_included": False, "free_text_included": False},
         "limitations": warnings,
