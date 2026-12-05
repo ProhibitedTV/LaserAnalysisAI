@@ -1,6 +1,6 @@
 # LaserLab — LaserAnalysisAI
 
-**Getting started:** [English](docs/getting-started/README.md) · [Español](docs/getting-started/README.es.md) · [Português (Brasil)](docs/getting-started/README.pt-BR.md) · [Français](docs/getting-started/README.fr.md) · [Deutsch](docs/getting-started/README.de.md)
+**Getting started:** [English](docs/getting-started/README.md) · [Español](docs/getting-started/README.es.md) · [Português (Brasil)](docs/getting-started/README.pt-BR.md) · [Français](docs/getting-started/README.fr.md) · [Deutsch](docs/getting-started/README.de.md) · [العربية](docs/getting-started/README.ar.md)
 
 LaserLab is a local-first desktop research tool for analyzing laser-light images
 and videos, comparing visible patterns against controls, and reviewing blinded
