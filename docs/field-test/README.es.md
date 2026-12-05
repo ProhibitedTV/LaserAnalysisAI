@@ -1,6 +1,6 @@
 # Prueba de campo del OCR nativo (solo imágenes sintéticas)
 
-[English](README.md) · **Español** · [Português (Brasil)](README.pt-BR.md)
+[English](README.md) · **Español** · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md)
 
 [Comparar fuentes de referencia específicas](font-subsets.es.md)
 
