@@ -35,7 +35,7 @@ Ce guide traduit la documentation, pas l’application ni les moteurs de reconna
 ## Vérifier l’OCR et obtenir de l’aide
 
 - Ouvrez **Help > System Check** pour vérifier la version installée et la disponibilité de Tesseract (facultatif) et des polices de référence CodeOfReality. **Appearance > Wordmark font** change uniquement la police du logo. Cela ne modifie pas la langue de l’OCR et n’active pas les comparaisons avec les références.
-- Pour vérifier l’installation de l’OCR sans enregistrements privés, suivez le [test avec des images synthétiques (en anglais)](../field-test/README.md). Il vérifie le fonctionnement du logiciel, pas la précision de la reconnaissance sur des enregistrements de lumière laser.
+- Pour vérifier l’installation de l’OCR sans enregistrements privés, suivez le [test avec des images synthétiques](../field-test/README.fr.md). Il vérifie le fonctionnement du logiciel, pas la précision de la reconnaissance sur des enregistrements de lumière laser.
 - Une ressemblance visuelle ou un résultat OCR ne prouve ni l’existence d’un message, ni celle d’une langue ou d’une source extérieure. Un résultat nul signifie que cette analyse n’a pas dépassé le niveau des témoins, et non que l’hypothèse générale est réfutée.
 - Si l’application ne s’ouvre pas, consultez le [guide de dépannage (en anglais)](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki/Troubleshooting). Si vous devez partager des données de diagnostic, utilisez **Help > Export Support Bundle** et vérifiez les fichiers expurgés avant l’envoi. Ne joignez pas d’enregistrements privés ni de fichiers d’exportation de recherche à des tickets publics.
 
