@@ -15,7 +15,7 @@ from .manifest import latest_run_dir, load_manifest, load_or_create_manifest, wr
 from .pipeline import run_experiment, unblind_latest_run as _unblind_latest_run
 from .protocols import describe_protocol, list_protocol_presets as _list_protocol_presets
 from .report import build_report, PAIR_QUALITY_REPORT_VERSION
-from .report import write_html_report
+from .report import recorded_analysis_build, write_html_report
 from .capture_inference import STATISTICS_VERSION
 from .metric_validity import METRIC_VALIDITY_VERSION
 from .capture_protocol import normalize_study_context
@@ -432,16 +432,40 @@ def load_latest_report(experiment_dir: Path) -> dict[str, Any]:
     aggregate = report.get("aggregate_statistics", {})
     old_metric = (aggregate.get("primary_metric") == "ocr_symbol_score"
                   and aggregate.get("primary_metric_validity", {}).get("version") != METRIC_VALIDITY_VERSION)
-    if old_statistics or old_metric or report.get("pair_quality_report_version") != PAIR_QUALITY_REPORT_VERSION:
-        report = build_report(experiment_dir, run_dir, load_json(results_path), write_html=False)
-        # Preserve old artifacts byte-for-byte; point the UI at a versioned view.
-        suffix = "metric-validity-v1" if old_metric else "statistics-v2" if old_statistics else "pair-quality-v1"
-        report_path = run_dir / f"report.{suffix}.json"
-        html_path = run_dir / f"report.{suffix}.html"
-        report["artifacts"].update(report_json=relative_to(report_path, experiment_dir),
-                                   report_html=relative_to(html_path, experiment_dir))
-        write_json(report_path, report)
-        write_html_report(html_path, report)
+    old_pair_quality = report.get("pair_quality_report_version") != PAIR_QUALITY_REPORT_VERSION
+    needs_existing_migration = old_statistics or old_metric or old_pair_quality
+    provenance_only = "analysis_build" not in report and results_path.is_file() and not needs_existing_migration
+    if needs_existing_migration or provenance_only:
+        # Preserve the original files; build the view from the saved run, not
+        # from the version of whichever app happens to open it today.
+        suffix = ("metric-validity-v1" if old_metric else "statistics-v2" if old_statistics else
+                  "pair-quality-v1" if old_pair_quality else "analysis-build-v1")
+        view_report = run_dir / f"report.{suffix}.json"
+        view_html = run_dir / f"report.{suffix}.html"
+        try:
+            archived = load_json(results_path)
+            if not isinstance(archived, dict):
+                raise ValueError("Saved run results must be a JSON object.")
+            if provenance_only:
+                if archived.get("run_id") != run_dir.name or report.get("run_id") != run_dir.name:
+                    raise ValueError("Build provenance must come from the same saved run.")
+                # Keep the recorded review and findings. Adding a build label
+                # must not re-evaluate the analysis or change its review state.
+                updated = {**report, "analysis_build": recorded_analysis_build(archived)}
+            else:
+                updated = build_report(experiment_dir, run_dir, archived, write_html=False)
+            updated["artifacts"] = {**updated["artifacts"],
+                                    "report_json": relative_to(view_report, experiment_dir),
+                                    "report_html": relative_to(view_html, experiment_dir)}
+            write_json(view_report, updated)
+            write_html_report(view_html, updated)
+        except (OSError, ValueError, KeyError, TypeError):
+            if needs_existing_migration:
+                raise
+            # A legacy report can still be opened when the saved run is
+            # missing needed fields or an archive is read-only.
+        else:
+            report, report_path, html_path = updated, view_report, view_html
     report["local_paths"] = {
         "run_dir": str(run_dir),
         "results_json": str(results_path),
