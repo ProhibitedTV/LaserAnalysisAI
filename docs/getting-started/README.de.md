@@ -1,6 +1,6 @@
 # Erste Schritte mit LaserLab
 
-[English](README.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · **Deutsch**
+[English](README.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · **Deutsch** · [العربية](README.ar.md)
 
 LaserLab analysiert Bilder und Aufnahmen auf deinem eigenen Computer. Das Programm vergleicht Muster in Aufnahmen von Laserlicht mit passenden Kontrollaufnahmen. Beginne mit der mitgelieferten Demo: Du brauchst weder einen Laser noch private Aufnahmen, ein Cloud-Konto oder Tesseract.
 
