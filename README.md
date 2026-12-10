@@ -47,7 +47,10 @@ number. Compare the executable's build identity in **Help > System Check** or
 2. Add your captures and matched controls, then choose an analysis plan.
 3. In **Run**, review quality checks and score the sealed samples.
 4. In **Review**, inspect regions, original/processed images and OCR attempts.
-   Unblind only when you are ready to compare results.
+   Unblind only when you are ready to compare results. The selected candidate
+   then shows its estimated source time when available. **Copy evidence note**
+   copies frame and crop settings without footage, paths, raw OCR text, or
+   reviewer notes. Review the metadata before sharing it.
 5. Use **Compare** and **Export** to examine control statistics and save reports.
 
 For experimental CodeOfReality comparisons, open **Help > System Check**,
