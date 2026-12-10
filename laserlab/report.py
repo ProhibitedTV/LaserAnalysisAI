@@ -45,6 +45,7 @@ def build_report(experiment_dir: Path, run_dir: Path, run_record: dict[str, Any]
     symbol_transcriptions = run_record.get("symbol_transcriptions") if unblinded else None
     report = {
         "schema_version": 1,
+        "laserlab_version": run_record.get("laserlab_version"),
         "pair_quality_report_version": PAIR_QUALITY_REPORT_VERSION,
         "statistics_migration": run_record.get("statistics_migration"),
         "metric_validity_migration": run_record.get("metric_validity_migration"),

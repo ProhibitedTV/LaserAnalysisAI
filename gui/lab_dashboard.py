@@ -54,6 +54,7 @@ from laserlab.font_ocr import FONT_OCR_ENV, configured_font_ocr_adapters
 from laserlab.font_qualification import inspect_font_resources
 from laserlab.artifacts import checked_image_artifact, load_json
 from laserlab.capture_inference import sample_class, source_class_label
+from laserlab.evidence_note import candidate_evidence_note, explicitly_unblinded, frame_time_label
 from laserlab.report import font_control_html, pair_quality_html
 from laserlab.replication import comparison_html
 from laserlab.catalog_cache import CatalogCache, refresh_catalog, open_saved_catalog
@@ -1114,6 +1115,11 @@ class LabDashboardWindow(QMainWindow):
         overlay_row.addWidget(self.show_processed_overlay)
         overlay_row.addWidget(self.show_crop_overlay)
         overlay_row.addStretch(1)
+        self.copy_evidence_button = QPushButton("Copy evidence note")
+        self.copy_evidence_button.setToolTip("After unblinding, copy frame and crop settings without images, paths, or OCR text.")
+        self.copy_evidence_button.setEnabled(False)
+        self.copy_evidence_button.clicked.connect(self.copy_selected_evidence)
+        overlay_row.addWidget(self.copy_evidence_button)
         preview_layout.addLayout(overlay_row)
         self.candidate_details = QTextEdit()
         self.candidate_details.setReadOnly(True)
@@ -1675,6 +1681,7 @@ class LabDashboardWindow(QMainWindow):
             for preview in (self.original_preview, self.processed_preview, self.crop_preview):
                 preview.clear()
             self.candidate_details.clear()
+            self.copy_evidence_button.setEnabled(False)
             self.review_note.clear()
             for flag in self.review_flag_checks.values():
                 flag.setChecked(False)
@@ -2437,21 +2444,47 @@ class LabDashboardWindow(QMainWindow):
         except Exception as exc:
             self._error(str(exc))
 
-    def show_selected_candidate(self) -> None:
+    def _selected_candidate(self) -> dict[str, Any] | None:
         if not self.latest_report:
-            return
+            return None
         selected = self.candidate_table.currentRow()
-        candidates = self.latest_report.get("top_candidates", [])
-        if selected < 0:
-            return
-        blind_item = self.candidate_table.item(selected, 0)
-        if blind_item is None:
-            return
-        candidate = next(
-            (item for item in candidates if item.get("blind_id") == blind_item.text()),
+        blind_item = self.candidate_table.item(selected, 0) if selected >= 0 else None
+        if blind_item is None or not any(index.row() == selected for index in self.candidate_table.selectedIndexes()):
+            return None
+        return next(
+            (item for item in self.latest_report.get("top_candidates", []) if item.get("blind_id") == blind_item.text()),
             None,
         )
-        if candidate is None:
+
+    def _can_copy_candidate_evidence(self, report: dict[str, Any]) -> bool:
+        if not self.experiment_dir or not explicitly_unblinded(report):
+            return False
+        try:
+            manifest = load_json(self.experiment_dir / "manifest.json")
+            return (
+                manifest["experiment_id"] == report.get("experiment_id")
+                and manifest["outputs"].get("review_state") == "unblinded"
+                and latest_run_dir(self.experiment_dir, manifest).name == report.get("run_id")
+            )
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError, AttributeError):
+            return False
+
+    def copy_selected_evidence(self) -> None:
+        candidate = self._selected_candidate()
+        report = self.latest_report
+        if candidate is None or not report or not self._can_copy_candidate_evidence(report):
+            self.copy_evidence_button.setEnabled(False)
+            self.status.showMessage("Evidence note unavailable. Reopen the current unblinded run.")
+            return
+        QApplication.clipboard().setText(candidate_evidence_note(report, candidate))
+        self.status.showMessage("Evidence note copied locally. No image, path, or OCR text included.")
+
+    def show_selected_candidate(self) -> None:
+        candidate = self._selected_candidate()
+        report = self.latest_report
+        can_copy = candidate is not None and report is not None and self._can_copy_candidate_evidence(report)
+        self.copy_evidence_button.setEnabled(can_copy)
+        if candidate is None or not report:
             return
         details = [
             f"Blind ID: {candidate.get('blind_id', '')}",
@@ -2475,6 +2508,8 @@ class LabDashboardWindow(QMainWindow):
             )
         else:
             details.append("Source role, path, frame attribution, and q-value are sealed.")
+        if can_copy:
+            details.append(f"Source time (estimated): {frame_time_label(candidate)}")
         details.extend(["", candidate.get("ocr_text", "")])
         attempts = candidate.get("ocr_attempts", [])
         details.extend(_saved_ocr_mode_lines(attempts))
