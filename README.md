@@ -47,6 +47,8 @@ number. Compare the executable's build identity in **Help > System Check** or
 2. Add your captures and matched controls, then choose an analysis plan.
 3. In **Run**, review quality checks and score the sealed samples.
 4. In **Review**, inspect regions, original/processed images and OCR attempts.
+   Select an **OCR crop** attempt to see its saved input. Toggle **Original
+   crop** to compare the same region before preprocessing, when saved.
    Unblind only when you are ready to compare results. The selected candidate
    then shows its estimated source time when available. **Copy evidence note**
    copies frame and crop settings without footage, paths, raw OCR text, or
