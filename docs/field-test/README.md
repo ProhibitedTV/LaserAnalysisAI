@@ -66,3 +66,23 @@ either a match or abstention; it has no validated target label. Check
 [Report software issues](https://github.com/ProhibitedTV/LaserAnalysisAI/issues/new/choose). If additional support data is needed, review the redacted **Help > Export Support Bundle** before sharing. Do not attach private recordings, participant details,
 or research/review ZIPs. A completed field check does not validate OCR accuracy
 on laser footage.
+
+## Optional time-based OCR control clips
+
+From a source checkout, generate two short local video probes:
+
+```sh
+python -m laserlab.cli review-controls --output review-controls
+```
+
+Use a new output directory and a separate scratch experiment, not an
+empirical study. Import the files as **synthetic positive** and **synthetic
+negative**, respectively, using the same capture and analysis settings. Select
+all 24 frames and turn off near-duplicate filtering for this check. Synthetic
+positive calibration frames are omitted from the ranked candidate list by
+design; inspect their recorded results after unblinding. The known-text clip contains **TEST 472** only at zero-based frames
+8–15 (1.000 through 1.875 seconds). Its matched speckle clip has no text.
+The recipe and ground truth are written to `ground-truth.json`. Any OCR text
+in the no-text clip is a false positive for this probe. The pair checks
+import, timing, and review; it does not measure accuracy on real recordings.
+No footage is uploaded or downloaded.
