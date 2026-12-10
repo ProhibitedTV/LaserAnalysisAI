@@ -4,7 +4,6 @@ import os
 import shutil
 import subprocess
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 from PIL import Image, ImageDraw
@@ -40,7 +39,8 @@ class FrozenHostTesseractTests(unittest.TestCase):
         with patch.dict(os.environ, {"LD_LIBRARY_PATH": "/bundle", "LD_LIBRARY_PATH_ORIG": "/real"}, clear=True), \
              patch("sys.platform", "linux"), patch("sys.frozen", True, create=True), \
              patch("laserlab.tesseract_host.subprocess.run", side_effect=outputs) as run:
-            attempt = TesseractAdapter(executable_path=Path("/usr/bin/tesseract")).run(
+            # Exercise a Linux child command even when the test host is Windows.
+            attempt = TesseractAdapter(executable_path="/usr/bin/tesseract").run(
                 OCRRequest(Image.new("L", (80, 24), 255))
             )
             self.assertEqual(os.environ["LD_LIBRARY_PATH"], "/bundle")
