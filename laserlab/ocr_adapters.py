@@ -10,12 +10,15 @@ from __future__ import annotations
 import importlib
 import json
 import math
+import subprocess
 import time
 import unicodedata
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping, Protocol, Sequence, runtime_checkable
+
+from .tesseract_host import HostTesseract, uses_isolated_host_tesseract
 
 
 ATTEMPT_SCHEMA_VERSION = "1.0"
@@ -113,7 +116,7 @@ class BaseOCRAdapter(ABC):
                 available=True,
                 request=request,
             )
-        except OCRAdapterTimeout as exc:
+        except (OCRAdapterTimeout, subprocess.TimeoutExpired) as exc:
             return normalize_attempt(
                 engine_id=self.engine_id,
                 engine_version=version,
@@ -154,6 +157,8 @@ class TesseractAdapter(BaseOCRAdapter):
         self._availability: tuple[bool, str | None] | None = None
 
     def _module(self) -> Any:
+        if uses_isolated_host_tesseract():
+            return HostTesseract(self.executable_path or "tesseract")
         try:
             module = importlib.import_module("pytesseract")
         except ImportError as exc:
