@@ -196,6 +196,11 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(json.dumps(public_comparison(compare_sessions(directories)), indent=2, sort_keys=True))
             return 0
+        if args.command == "review-controls":
+            from .review_clips import generate
+            generate(Path(args.output))
+            print(f"Generated two local synthetic controls: {Path(args.output) / 'ground-truth.json'}")
+            return 0
         if args.command == "benchmark":
             from .optical_benchmark import generate_benchmark_pack, evaluate_benchmark_pack
             if args.benchmark_action == "generate":
@@ -329,6 +334,10 @@ def build_parser() -> argparse.ArgumentParser:
     session_compare.add_argument("--output", help="Optional new local summary file; requires privacy acknowledgement.")
     session_compare.add_argument("--acknowledge-privacy", action="store_true")
 
+    review_controls = subparsers.add_parser(
+        "review-controls", help="Generate matched known-text and no-text clips locally.",
+    )
+    review_controls.add_argument("--output", required=True, help="A new output directory.")
     benchmark = subparsers.add_parser("benchmark", help="Offline synthetic optical probes; never empirical research evidence.")
     benchmark_actions = benchmark.add_subparsers(dest="benchmark_action", required=True)
     generate = benchmark_actions.add_parser("generate", help="Generate a deterministic pack into a new directory.")
