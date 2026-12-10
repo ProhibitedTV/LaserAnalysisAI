@@ -76,6 +76,10 @@ def init_experiment(
     try:
         media_metadata = inspect_source(source, kind)
         metadata = normalize_capture_metadata(capture_metadata)
+        # Imported software-generated controls are never physical acquisitions.
+        # The generic metadata default (also sent by the GUI) describes a live capture.
+        if label in {"synthetic_positive", "synthetic_negative"} and metadata["footage_class"] == "primary_wall_projection":
+            metadata["footage_class"] = "calibration_fixture"
         warnings = provenance_warnings(metadata, media_metadata) + capture_protocol_warnings(metadata)
 
         if kind == "image-set":
