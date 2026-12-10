@@ -10,7 +10,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5.QtGui import QImage
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtWidgets import QApplication, QTableWidgetItem
 
 from gui.lab_dashboard import LabDashboardWindow
 from laserlab.artifacts import write_json
@@ -72,6 +72,47 @@ class ReviewPreviewConfinementTests(unittest.TestCase):
         with patch("gui.lab_dashboard.QPixmap", side_effect=AssertionError("Unsafe image must not be opened")):
             self.window._load_candidate_images({"review_image_path": str(self.outside)})
         self._assert_empty()
+
+    def test_attempt_switch_shows_its_own_crop_without_touching_notes_or_seal(self) -> None:
+        alt = self.run / "review_originals" / "second.png"
+        image = QImage(16, 16, QImage.Format_RGB32)
+        image.fill(0x11BB44)
+        self.assertTrue(image.save(str(alt)))
+        base, second = self._relative(self.image), self._relative(alt)
+        self.window.latest_report["top_candidates"] = [{
+            "blind_id": "B000001",
+            "source_path": self._relative(self.frame),
+            "candidate_rois": [{"processed_crop_path": base}],
+            "ocr_attempts": [
+                {"roi_reference": {"processed_crop_path": base}},
+                {"roi_reference": {"processed_crop_path": second, "crop_path": base}},
+                {"roi_reference": {"processed_crop_path": str(self.outside)}},
+                {"roi_reference": {"id": "full_frame"}},
+            ],
+        }]
+        table = self.window.candidate_table
+        table.setRowCount(1)
+        table.setItem(0, 0, QTableWidgetItem("B000001"))
+        table.selectRow(0)
+        self.window.review_note.setPlainText("unsaved text")
+        combo = self.window.ocr_crop_attempt
+        self.assertEqual(combo.count(), 5)
+        with patch.object(self.window, "_set_pixmap") as render:
+            combo.setCurrentIndex(2)
+            render.assert_called_once_with(self.window.crop_preview, alt)
+            render.reset_mock()
+            self.window.show_original_crop.setChecked(True)
+            render.assert_called_once_with(self.window.crop_preview, self.image)
+        self.assertEqual(self.window.review_note.toPlainText(), "unsaved text")
+        self.assertFalse(self.window.copy_evidence_button.isEnabled())
+        self.window.show_original_crop.setChecked(False)
+        with patch("gui.lab_dashboard.QPixmap", side_effect=AssertionError("Unsafe attempt image opened")):
+            combo.setCurrentIndex(3)
+        self.assertEqual(self.window.crop_preview.text(), "Preview unavailable")
+        combo.setCurrentIndex(4)
+        self.assertEqual(self.window.crop_preview.text(), "Attempt crop unavailable")
+        table.clearSelection()
+        self.assertFalse(combo.isEnabled())
 
     def test_legacy_source_frame_fallback_requires_unblinding(self) -> None:
         candidate = {"source_path": self._relative(self.frame)}

@@ -1109,8 +1109,8 @@ class LabDashboardWindow(QMainWindow):
         self.show_processed_overlay.setChecked(True)
         self.show_crop_overlay = QCheckBox("Candidate crop")
         self.show_crop_overlay.setChecked(True)
-        self.show_processed_overlay.toggled.connect(self.show_selected_candidate)
-        self.show_crop_overlay.toggled.connect(self.show_selected_candidate)
+        self.show_processed_overlay.toggled.connect(self._refresh_candidate_previews)
+        self.show_crop_overlay.toggled.connect(self._refresh_candidate_previews)
         overlay_row.addWidget(QLabel("Overlays"))
         overlay_row.addWidget(self.show_processed_overlay)
         overlay_row.addWidget(self.show_crop_overlay)
@@ -1121,6 +1121,21 @@ class LabDashboardWindow(QMainWindow):
         self.copy_evidence_button.clicked.connect(self.copy_selected_evidence)
         overlay_row.addWidget(self.copy_evidence_button)
         preview_layout.addLayout(overlay_row)
+        attempt_row = QHBoxLayout()
+        attempt_label = QLabel("OCR crop")
+        self.ocr_crop_attempt = QComboBox()
+        self.ocr_crop_attempt.setAccessibleName("OCR attempt crop")
+        attempt_label.setBuddy(self.ocr_crop_attempt)
+        self.ocr_crop_attempt.addItem("First candidate", None)
+        self.ocr_crop_attempt.setEnabled(False)
+        self.ocr_crop_attempt.currentIndexChanged.connect(self._refresh_candidate_previews)
+        self.show_original_crop = QCheckBox("Original crop")
+        self.show_original_crop.setToolTip("Show the unprocessed crop rather than the OCR input crop.")
+        self.show_original_crop.toggled.connect(self._refresh_candidate_previews)
+        attempt_row.addWidget(attempt_label)
+        attempt_row.addWidget(self.ocr_crop_attempt, 1)
+        attempt_row.addWidget(self.show_original_crop)
+        preview_layout.addLayout(attempt_row)
         self.candidate_details = QTextEdit()
         self.candidate_details.setReadOnly(True)
         preview_layout.addWidget(self.candidate_details, 1)
@@ -1682,6 +1697,7 @@ class LabDashboardWindow(QMainWindow):
                 preview.clear()
             self.candidate_details.clear()
             self.copy_evidence_button.setEnabled(False)
+            self._set_crop_attempts(None)
             self.review_note.clear()
             for flag in self.review_flag_checks.values():
                 flag.setChecked(False)
@@ -2479,11 +2495,38 @@ class LabDashboardWindow(QMainWindow):
         QApplication.clipboard().setText(candidate_evidence_note(report, candidate))
         self.status.showMessage("Evidence note copied locally. No image, path, or OCR text included.")
 
+    def _set_crop_attempts(self, candidate: dict[str, Any] | None) -> None:
+        combo = self.ocr_crop_attempt
+        attempts = candidate.get("ocr_attempts", []) if candidate else []
+        key = (
+            id(self.latest_report), id(candidate),
+        ) if candidate is not None else None
+        if getattr(self, "_crop_attempt_key", None) == key and candidate is not None:
+            return
+        self._crop_attempt_key = key
+        combo.blockSignals(True)
+        try:
+            combo.clear()
+            combo.addItem("First candidate", None)
+            for index, attempt in enumerate(attempts if isinstance(attempts, list) else []):
+                if isinstance(attempt, dict) and isinstance(attempt.get("roi_reference"), dict):
+                    combo.addItem(f"Attempt {index + 1}", index)
+            combo.setCurrentIndex(0)
+            combo.setEnabled(combo.count() > 1)
+        finally:
+            combo.blockSignals(False)
+
+    def _refresh_candidate_previews(self, *_args: Any) -> None:
+        candidate = self._selected_candidate()
+        if candidate is not None:
+            self._load_candidate_images(candidate)
+
     def show_selected_candidate(self) -> None:
         candidate = self._selected_candidate()
         report = self.latest_report
         can_copy = candidate is not None and report is not None and self._can_copy_candidate_evidence(report)
         self.copy_evidence_button.setEnabled(can_copy)
+        self._set_crop_attempts(candidate)
         if candidate is None or not report:
             return
         details = [
@@ -2552,10 +2595,27 @@ class LabDashboardWindow(QMainWindow):
             else candidate.get("processed_path")
         )
         previews = [(self.original_preview, source, source_dir), (self.processed_preview, processed, run_dir)]
-        rois = candidate.get("candidate_rois", [])
-        if self.show_crop_overlay.isChecked() and rois:
-            crop = rois[0].get("processed_crop_path") or rois[0].get("crop_path")
-            previews.append((self.crop_preview, crop, run_dir))
+        if self.show_crop_overlay.isChecked():
+            attempt_index = self.ocr_crop_attempt.currentData()
+            rois = candidate.get("candidate_rois", [])
+            if type(attempt_index) is int:
+                attempts = candidate.get("ocr_attempts", [])
+                attempt = attempts[attempt_index] if isinstance(attempts, list) and 0 <= attempt_index < len(attempts) else None
+                roi = attempt.get("roi_reference") if isinstance(attempt, dict) else None
+            else:
+                roi = rois[0] if isinstance(rois, list) and rois else None
+            if not isinstance(roi, dict):
+                roi = {}
+            if self.show_original_crop.isChecked():
+                crop = roi.get("crop_path")
+            elif type(attempt_index) is int:
+                crop = roi.get("processed_crop_path")
+            else:
+                crop = roi.get("processed_crop_path") or roi.get("crop_path")
+            if crop:
+                previews.append((self.crop_preview, crop, run_dir))
+            elif type(attempt_index) is int:
+                self.crop_preview.setText("Attempt crop unavailable")
         for label, stored, artifact_dir in previews:
             try:
                 path = checked_image_artifact(self.experiment_dir, artifact_dir, stored)
