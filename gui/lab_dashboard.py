@@ -441,7 +441,7 @@ class LabDashboardWindow(QMainWindow):
         self.demo_banner = QWidget()
         banner_layout = QHBoxLayout(self.demo_banner)
         self.demo_notice = QLabel(
-            "Practice demo: public sample clips are not a matched scientific experiment."
+            "Practice only: these samples cannot establish findings about real footage."
         )
         self.demo_notice.setWordWrap(True)
         banner_layout.addWidget(self.demo_notice, 1)
@@ -475,7 +475,7 @@ class LabDashboardWindow(QMainWindow):
         layout.addWidget(subtitle)
 
         beginner_tip = QLabel(
-            "First time? Start with the bundled demo; it needs no recordings. "
+            "First time? Try the OCR controls or the bundled demo; neither needs your recordings. "
             "For your own test, add a laser video and a comparison video recorded "
             "with the same camera and scene settings."
         )
@@ -511,6 +511,23 @@ class LabDashboardWindow(QMainWindow):
         action_layout.addWidget(self.home_walkthrough_button)
         action_layout.addStretch(1)
         layout.addWidget(actions)
+
+        control_practice = QGroupBox("Practice evidence review")
+        control_layout = QVBoxLayout(control_practice)
+        description = QLabel(
+            "Compare a clip with known text and a clip that contains only speckle. "
+            "An OCR hit on the blank clip is a false positive, not hidden text. "
+            "The clips are generated on this computer; nothing is uploaded."
+        )
+        description.setWordWrap(True)
+        control_layout.addWidget(description)
+        self.try_ocr_controls_button = QPushButton("Try OCR controls")
+        self.try_ocr_controls_button.setAccessibleDescription(
+            "Create a separate practice experiment and open the blinded Review."
+        )
+        self.try_ocr_controls_button.clicked.connect(self.run_ocr_controls)
+        control_layout.addWidget(self.try_ocr_controls_button, alignment=Qt.AlignLeft)
+        layout.addWidget(control_practice)
 
         self.setup_steps = QTabWidget()
         self.setup_steps.addTab(self._experiment_tab(), "1  Experiment")
@@ -1007,8 +1024,12 @@ class LabDashboardWindow(QMainWindow):
         self.font_summary_button.hide()
         self.font_summary_button.setEnabled(False)
         self.font_summary_button.clicked.connect(self.show_font_comparison_summary)
+        self.compare_ocr_controls_button = QPushButton("Compare OCR controls")
+        self.compare_ocr_controls_button.clicked.connect(self.show_ocr_control_pair)
+        self.compare_ocr_controls_button.hide()
         state_row.addWidget(self.review_state_label)
         state_row.addStretch(1)
+        state_row.addWidget(self.compare_ocr_controls_button)
         state_row.addWidget(self.font_summary_button)
         state_row.addWidget(self.complete_review_button)
         state_row.addWidget(self.unblind_button)
@@ -2102,6 +2123,22 @@ class LabDashboardWindow(QMainWindow):
 
         self._run_worker("Running fixture demo", task, self._demo_finished)
 
+    def run_ocr_controls(self) -> None:
+        if self._busy or (self.worker and self.worker.isRunning()):
+            self._error("Wait for the current task before switching experiments.")
+            return
+        base = default_experiments_dir() / "ocr-controls"
+
+        def finished(payload: dict[str, Any]) -> None:
+            self._demo_finished(payload)
+            self.status.showMessage(
+                "OCR practice is ready. Review the frames, complete the review, then unblind."
+            )
+
+        self._run_worker(
+            "Generating local OCR controls", lambda: app_api.run_review_controls(base), finished
+        )
+
     def refresh_review(self, silent: bool = False) -> None:
         if not self.experiment_dir:
             if not silent:
@@ -2115,6 +2152,58 @@ class LabDashboardWindow(QMainWindow):
         except Exception as exc:
             if not silent:
                 self._error(str(exc))
+
+    def show_ocr_control_pair(self) -> None:
+        if not self.experiment_dir or not self._review_is_unblinded():
+            return
+        try:
+            pair = app_api.load_review_control_pair(self.experiment_dir)
+            if len(pair) != 2:
+                return
+            run_dir = latest_run_dir(self.experiment_dir, load_manifest(self.experiment_dir))
+        except (OSError, KeyError, TypeError, ValueError):
+            self._error("Could not read the saved OCR practice comparison.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Matched OCR practice controls")
+        dialog.resize(735, 445)
+        layout = QVBoxLayout(dialog)
+        summary = QLabel(
+            "Same time (1.000 s) and settings in both clips. A guess on blank speckle is a false "
+            "positive for this practice clip, not hidden text or a measure of real-world accuracy."
+        )
+        summary.setWordWrap(True)
+        layout.addWidget(summary)
+        grid = QGridLayout()
+        for column, (caption, frame) in enumerate(zip(("Known text: TEST 472", "Blank speckle: no text"), pair)):
+            ocr = str(frame.get("ocr", {}).get("text", "")).strip()[:240]
+            heading = QLabel(f"{caption}\nOCR output ({frame['preprocessing_variant']}): {ocr or 'No text returned'}")
+            heading.setTextFormat(Qt.PlainText)
+            heading.setWordWrap(True)
+            grid.addWidget(heading, 0, column)
+            for row, (key, description) in enumerate(
+                (("source_path", "Original frame"), ("processed_path", "Processed frame")), 1
+            ):
+                label = QLabel(description)
+                preview = QLabel(f"{description} unavailable")
+                preview.setAccessibleName(f"{caption}, {description}")
+                try:
+                    root = self.experiment_dir / "frames" if key == "source_path" else run_dir
+                    path = checked_image_artifact(self.experiment_dir, root, frame[key])
+                    if path is not None:
+                        pixmap = QPixmap(str(path))
+                        if not pixmap.isNull():
+                            preview.setPixmap(pixmap.scaled(310, 135, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                except (OSError, KeyError, TypeError, ValueError, RuntimeError):
+                    pass
+                grid.addWidget(label, row * 2 - 1, column)
+                grid.addWidget(preview, row * 2, column)
+        layout.addLayout(grid)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close, parent=dialog)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.exec_()
+        dialog.deleteLater()
 
     def show_font_comparison_summary(self) -> None:
         content = _unblinded_font_summary_html(self.latest_report)
@@ -2754,6 +2843,14 @@ class LabDashboardWindow(QMainWindow):
         stats = report.get("aggregate_statistics", {})
         summary = report.get("summary", {})
         unblinded = bool(report.get("review_state", {}).get("unblinded", True))
+        has_practice_pair = False
+        if unblinded and self.is_demo_experiment and self.experiment_dir:
+            try:
+                has_practice_pair = bool(app_api.load_review_control_pair(self.experiment_dir))
+            except (OSError, KeyError, TypeError, ValueError):
+                LOGGER.warning("Could not load saved OCR practice pair", exc_info=True)
+        self.compare_ocr_controls_button.setVisible(has_practice_pair)
+        self.compare_ocr_controls_button.setEnabled(has_practice_pair and not self._busy)
         has_font_summary = bool(_unblinded_font_summary_html(report))
         self.font_summary_button.setVisible(has_font_summary)
         self.font_summary_button.setEnabled(has_font_summary)
@@ -2786,7 +2883,7 @@ class LabDashboardWindow(QMainWindow):
         self.badges_label.setText(badge_strip_html(report.get("badges", [])))
         interpretation = report.get("interpretation", {})
         self.interpretation_text.setPlainText(
-            ("Practice demo only: these public clips are not matched controls.\n" if self.is_demo_experiment else "")
+            ("Practice demo only: do not use these results as evidence about real footage.\n" if self.is_demo_experiment else "")
             + "What this means: " + interpretation.get("what_this_means", "") + "\n"
             "What this does not mean: " + interpretation.get("what_this_does_not_mean", "")
         )
@@ -3123,6 +3220,8 @@ class LabDashboardWindow(QMainWindow):
             self.add_capture_button,
             self.run_demo_button,
             self.home_demo_button,
+            self.try_ocr_controls_button,
+            self.compare_ocr_controls_button,
             self.home_veilbreak_button,
             self.veilbreak_protocols_button,
             self.veilbreak_experiments_button,

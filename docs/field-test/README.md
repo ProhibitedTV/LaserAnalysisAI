@@ -69,7 +69,16 @@ on laser footage.
 
 ## Optional time-based OCR control clips
 
-From a source checkout, generate two short local video probes:
+In the desktop app, select **Setup → Try OCR controls** to generate and analyze
+both clips in a new local practice project. No personal footage is needed or
+uploaded. In **Review**, inspect the original and processed frames, then choose
+**Mark review complete** and **Unblind and compare**. Choose **Compare OCR controls**
+to inspect both original and processed frames at the same time and settings.
+The known text appears at 1 second in one clip. An OCR hit on the blank clip
+is a false positive; a blank result does not establish accuracy on other footage.
+Use **Try your own footage** to create a separate project for real recordings.
+
+From a source checkout, you can also generate the video probes without opening the app:
 
 ```sh
 python -m laserlab.cli review-controls --output review-controls
