@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import shutil
 import tempfile
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -34,21 +36,31 @@ def create_experiment(experiment_dir: Path) -> dict[str, Any]:
     return load_or_create_manifest(Path(experiment_dir))
 
 
-def run_bundled_demo(experiment_base: Path, max_frames: int = 8, protocol: str = "anomaly") -> dict[str, Any]:
-    """Run practice fixtures in a fresh folder without changing any existing experiment."""
-    from .fixtures import fixture_metadata
-    from .runtime import resource_path
-
+@contextmanager
+def _new_practice_experiment(experiment_base: Path):
     base = Path(experiment_base).expanduser().resolve()
     base.parent.mkdir(parents=True, exist_ok=True)
-    # mkdtemp reserves a new directory atomically, even when a user chooses an
-    # existing personal experiment as the demo base. Only this new directory
-    # belongs to the demo and may be removed if the task fails.
+    # Reserve a unique sibling; never use or remove an existing experiment.
     experiment_dir = Path(tempfile.mkdtemp(prefix=base.name + "-", dir=base.parent))
     try:
         manifest = create_experiment(experiment_dir)
         manifest["experiment_purpose"] = "demo"
         write_manifest(experiment_dir, manifest)
+        yield experiment_dir
+    except Exception:
+        cleanup_target = experiment_dir.resolve()
+        if cleanup_target.parent != base.parent or not cleanup_target.name.startswith(base.name + "-"):
+            raise RuntimeError("Practice folder location changed; it was left untouched for review.")
+        shutil.rmtree(cleanup_target)
+        raise
+
+
+def run_bundled_demo(experiment_base: Path, max_frames: int = 8, protocol: str = "anomaly") -> dict[str, Any]:
+    """Run practice fixtures in a fresh folder without changing any existing experiment."""
+    from .fixtures import fixture_metadata
+    from .runtime import resource_path
+
+    with _new_practice_experiment(experiment_base) as experiment_dir:
         for fixture_id, filename, role in (
             ("commons-young-double-slit", "commons-young-double-slit.ogv", "laser"),
             ("commons-double-slit-experiment", "commons-double-slit-experiment.webm", "control"),
@@ -64,12 +76,67 @@ def run_bundled_demo(experiment_base: Path, max_frames: int = 8, protocol: str =
             primary_metric=preset["primary_metric"], control_generation="standard", blind_seed=20260710,
         )
         return {"experiment_dir": str(experiment_dir), "run": run}
-    except Exception:
-        cleanup_target = experiment_dir.resolve()
-        if cleanup_target.parent != base.parent or not cleanup_target.name.startswith(base.name + "-"):
-            raise RuntimeError("Practice folder location changed; it was left untouched for review.")
-        shutil.rmtree(cleanup_target)
-        raise
+
+
+def run_review_controls(experiment_base: Path) -> dict[str, Any]:
+    """Practice OCR review on known text and blank speckle, entirely offline."""
+    from . import review_clips
+    from .protocols import get_protocol_preset
+
+    with _new_practice_experiment(experiment_base) as experiment_dir:
+        manifest = load_manifest(experiment_dir)
+        manifest["practice_kind"] = "matched_ocr_controls"
+        write_manifest(experiment_dir, manifest)
+        # Persist the generated inputs for later replay, but avoid storing the
+        # filename-to-answer mapping in the folder used for blinded review.
+        media = experiment_dir / "practice-inputs"
+        media.mkdir()
+        with tempfile.TemporaryDirectory(prefix="laserlab-control-input-") as temporary:
+            clips = Path(temporary) / "clips"
+            review_clips.generate(clips)
+            for filename, role in (
+                ("known-text.avi", "synthetic_positive"),
+                ("no-text-speckle.avi", "synthetic_negative"),
+            ):
+                source = media / f"clip-{uuid.uuid4().hex}.avi"
+                shutil.copyfile(clips / filename, source)
+                add_capture(
+                    experiment_dir, source, "video", role,
+                    frame_interval=review_clips.FPS,
+                    max_frames=3, deduplicate=False,
+                    capture_metadata={"footage_class": "calibration_fixture"},
+                )
+        preset = get_protocol_preset("ocr")
+        run = run_analysis(
+            experiment_dir, profile=preset["profile"], protocol="ocr",
+            primary_metric=preset["primary_metric"], control_generation="none",
+        )
+        return {"experiment_dir": str(experiment_dir), "run": run}
+
+
+def load_review_control_pair(experiment_dir: Path) -> list[dict[str, Any]]:
+    """Read the same time and processing variant from both unblinded practice clips."""
+    experiment_dir = Path(experiment_dir)
+    manifest = load_manifest(experiment_dir)
+    if (manifest.get("experiment_purpose") != "demo"
+            or manifest.get("practice_kind") != "matched_ocr_controls"
+            or manifest.get("outputs", {}).get("review_state") != "unblinded"):
+        return []
+    run = load_json(latest_run_dir(experiment_dir, manifest) / "results.json")
+    if run.get("review_state", {}).get("unblinded") is not True:
+        return []
+    roles = ("synthetic_positive", "synthetic_negative")
+    matched: dict[str, dict[str, dict[str, Any]]] = {role: {} for role in roles}
+    for frame in run["results"]:
+        role = frame.get("unblinded_label")
+        variant = frame.get("preprocessing_variant")
+        if role in matched and frame.get("timestamp_ms") == 1000 and isinstance(variant, str):
+            matched[role][variant] = frame
+    common = set(matched[roles[0]]) & set(matched[roles[1]])
+    if not common:
+        return []
+    variant = "grayscale" if "grayscale" in common else min(common)
+    return [matched[role][variant] for role in roles]
 
 
 def record_replication_plan(experiment_dir: Path, hypothesis_token: str, independent_acquisition: bool,
