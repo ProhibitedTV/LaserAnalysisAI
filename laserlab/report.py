@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,40 @@ from .font_control_summary import OUTCOMES, SOURCE_CLASSES, summarize_font_contr
 
 
 PAIR_QUALITY_REPORT_VERSION = 1
+
+
+_CALIBRATION_HELP = {
+    "unavailable": "LaserLab could not measure the practice image with the selected setting. If you expected text recognition, check Help → System Check. This is not a failed font comparison.",
+    "failed": "LaserLab measured the practice image, but it did not reach the expected score. This is separate from whether the reference fonts are installed.",
+    "passed": "The practice image reached the expected score. This does not tell you how accurate the software is on your recordings.",
+}
+
+
+def _synthetic_calibration_status(aggregate: dict[str, Any]) -> str | None:
+    count = aggregate.get("synthetic_positive_count")
+    if type(count) is not int or count <= 0:
+        return None
+    passed = aggregate.get("calibration_passed")
+    return "passed" if passed is True else "failed" if passed is False else "unavailable"
+
+
+def recorded_analysis_build(record: dict[str, Any]) -> dict[str, str]:
+    """Read only provenance recorded with this analysis, never the viewing app."""
+    version = record.get("laserlab_version")
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][a-zA-Z0-9.-]+)?", version):
+        return {}
+    identity = {"version": version}
+    build = record.get("analysis_build")
+    if not isinstance(build, dict) or build.get("version") != version:
+        return identity
+    revision, target, channel = (build.get(key) for key in ("source_revision", "target", "build_channel"))
+    if (
+        isinstance(revision, str) and re.fullmatch(r"[a-f0-9]{40}", revision)
+        and target in ("windows-x86_64", "linux-x86_64", "macos-x86_64", "macos-arm64")
+        and channel in ("candidate", "release", "prerelease")
+    ):
+        identity.update(source_revision=revision, target=target, build_channel=channel)
+    return identity
 
 
 def build_report(experiment_dir: Path, run_dir: Path, run_record: dict[str, Any], *, write_html: bool = True) -> dict[str, Any]:
@@ -52,6 +87,7 @@ def build_report(experiment_dir: Path, run_dir: Path, run_record: dict[str, Any]
         "experiment_id": run_record["experiment_id"],
         "experiment_purpose": "demo" if run_record.get("experiment_purpose") == "demo" else "research",
         "run_id": run_record["run_id"],
+        "analysis_build": recorded_analysis_build(run_record),
         "created_at": run_record["created_at"],
         "profile": run_record["profile"],
         "protocol": run_record.get("protocol", "anomaly"),
@@ -272,6 +308,20 @@ def render_html_report(report: dict[str, Any]) -> str:
         falsification_html = ""
         community_html = ""
         candidate_headers = "<th>Blind ID</th><th>Score</th><th>Persistence</th><th>Variant</th><th>OCR</th><th>Review</th><th>Image</th>"
+    analysis_build = report.get("analysis_build") or {}
+    build_summary = "not recorded"
+    if analysis_build.get("version"):
+        build_summary = f"LaserLab v{analysis_build['version']}; source revision not recorded"
+        if analysis_build.get("source_revision"):
+            build_summary = (
+                f"LaserLab v{analysis_build['version']} / {analysis_build['build_channel']} / "
+                f"{analysis_build['target']} / source {analysis_build['source_revision']}"
+            )
+    calibration = _synthetic_calibration_status(report.get("aggregate_statistics", {}))
+    calibration_help = (
+        f"<p><strong>Practice image check:</strong> {html.escape(_CALIBRATION_HELP[calibration])}</p>"
+        if calibration is not None else ""
+    )
     html_text = f"""<!doctype html>
 <html lang="en">
 <head>
@@ -281,6 +331,7 @@ def render_html_report(report: dict[str, Any]) -> str:
 </head>
 <body>
   <h1>LaserAnalysisAI Blinded Signal Report</h1>
+  <p><strong>Analysis build:</strong> {html.escape(build_summary)}</p>
   {demo_notice}
   {migration_html}
   {inference_html}
@@ -288,6 +339,7 @@ def render_html_report(report: dict[str, Any]) -> str:
   {quality_html}
   <div class="summary">
     <p>{badges}</p>
+    {calibration_help}
     <div class="metric"><strong>Evidence ladder</strong><span class="evidence-value evidence-value--{ladder_tone}">{html.escape(str(summary['evidence_ladder']))}</span></div>
     <div class="metric"><strong>Primary metric</strong>{html.escape(str(summary.get('primary_metric', 'structure_score')))}</div>
     {metrics_html}
@@ -636,10 +688,9 @@ def report_badges(run_record: dict[str, Any]) -> list[str]:
     if run_record.get("experiment_purpose") == "demo":
         badges.append("practice demo only")
     badges.append("candidate FDR not estimated")
-    if aggregate.get("calibration_passed"):
-        badges.append("calibration passed")
-    elif aggregate.get("synthetic_positive_count", 0) > 0:
-        badges.append("calibration failed")
+    calibration = _synthetic_calibration_status(aggregate)
+    if calibration is not None:
+        badges.append(f"synthetic calibration {calibration}")
     if is_unblinded(run_record) and aggregate.get("control_count", 0) > 0:
         badges.append("empirical matched controls declared")
     if is_unblinded(run_record) and aggregate.get("inference", {}).get("status") != "tested":

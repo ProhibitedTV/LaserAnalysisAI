@@ -28,6 +28,7 @@ from .manifest import latest_run_dir, load_manifest, upgrade_manifest, write_man
 from .preprocessing import apply_profile_variants
 from .protocols import get_protocol_preset
 from .report import build_report
+from .diagnostics import embedded_build_identity
 from .scientific import metric_score, phase_registration_metrics
 from .stats import current_statistics, summarize_blinded_results, summarize_results
 from .synthetic import create_synthetic_positive
@@ -208,6 +209,7 @@ def run_experiment(
     run_record = {
         "schema_version": 1,
         "laserlab_version": __version__,
+        "analysis_build": embedded_build_identity(),
         "run_id": run_id,
         "created_at": utc_now_iso(),
         "experiment_id": manifest["experiment_id"],

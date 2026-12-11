@@ -1787,6 +1787,9 @@ class LabDashboardWindow(QMainWindow):
         self._open_existing_path(experiment_dir)
 
     def show_system_check(self) -> None:
+        from laserlab.diagnostics import build_info_lines
+        from .system_check import SystemCheckDialog
+
         try:
             record = collect_diagnostics(self.experiment_dir)
             runtime = record.get("runtime", {})
@@ -1799,11 +1802,9 @@ class LabDashboardWindow(QMainWindow):
                 f"Packaged app: {'yes' if runtime.get('frozen') else 'no'}",
             ]
             identity = runtime.get("build_identity")
+            build_details = build_info_lines(record.get("laserlab_version", "unknown"), identity)
             if identity:
-                lines.extend([
-                    f"Build: {identity['build_channel']} / {identity['target']}",
-                    f"Source revision: {identity['source_revision']}",
-                ])
+                lines.extend(build_details[1:])
             elif runtime.get("frozen"):
                 lines.append("Build identity: not embedded or unavailable")
             lines.extend(["", "Core dependencies:"])
@@ -1828,7 +1829,7 @@ class LabDashboardWindow(QMainWindow):
                     "No telemetry or uploads were performed.",
                 ]
             )
-            QMessageBox.information(self, "LaserLab System Check", "\n".join(lines))
+            SystemCheckDialog("\n".join(lines), "\n".join(build_details), self).exec_()
         except Exception as exc:
             LOGGER.exception("System check failed")
             self._error(f"System check failed: {exc}")

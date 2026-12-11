@@ -12,16 +12,26 @@ from .metric_validity import METRIC_VALIDITY_VERSION, assess_metric_result, asse
 
 EVIDENCE_THRESHOLDS = {"maximum_p_value": .05, "minimum_mean_difference": .02, "anomaly_mean_difference": .05}
 
+def _synthetic_calibration(positive_frames: list[dict[str, Any]]) -> dict[str, Any]:
+    """Use the same measurement eligibility before and after unblinding."""
+    measured = all(frame["primary_metric_available"] for frame in positive_frames)
+    values = [frame["score"] for frame in positive_frames] if measured else []
+    return {
+        "synthetic_positive_count": len(positive_frames),
+        "calibration_passed": bool(values and max(values) > .05) if measured else None,
+        "synthetic_positive_mean_score": _mean(values),
+    }
+
+
 def summarize_blinded_results(sample_results: list[dict[str, Any]], primary_metric: str = "structure_score") -> dict[str, Any]:
     scores = _sample_scores(sample_results, primary_metric)
-    positives = [r["score"] for r in scores if r.get("unblinded_label") == "synthetic_positive"]
+    positives = [r for r in scores if r.get("unblinded_label") == "synthetic_positive"]
     return {
         "statistics_version": STATISTICS_VERSION,
         "primary_metric_validity": {"version": METRIC_VALIDITY_VERSION, "status": "sealed"} if primary_metric == "ocr_symbol_score" else {"version": METRIC_VALIDITY_VERSION, "status": "not_required"},
         "sample_count": len(scores) - len(positives), "laser_count": None, "control_count": None,
-        "synthetic_positive_count": len(positives), "calibration_passed": bool(positives and max(positives) > .05),
+        **_synthetic_calibration(positives),
         "primary_metric": primary_metric, "laser_mean_score": None, "control_mean_score": None,
-        "synthetic_positive_mean_score": _mean(positives),
         "laser_confidence_interval": _descriptive([]), "control_confidence_interval": _descriptive([]),
         "mean_difference": None, "cohen_d": None, "permutation_p_value": None,
         "candidate_q_values": {}, "minimum_q_value": None, "fdr_method": "not_estimated_related_candidates",
@@ -40,7 +50,6 @@ def summarize_results(sample_results: list[dict[str, Any]], seed: int, permutati
     for frame in frames:
         groups[sample_class(frame)].append(frame)
     laser, controls = groups["empirical_laser"], groups["declared_matched_control"]
-    positives = [r["score"] for r in groups["synthetic_positive"]]
     inference = paired_capture_inference(frames, seed, permutations, quality_gate=quality_gate, measurement_gate=measurement)
     tested = inference["status"] == "tested"
     scored = lambda records: [r["score"] for r in records] if all(r["primary_metric_available"] for r in records) else []
@@ -50,11 +59,10 @@ def summarize_results(sample_results: list[dict[str, Any]], seed: int, permutati
         "statistics_version": STATISTICS_VERSION, "sample_count": len(frames),
         "primary_metric_validity": measurement,
         "laser_count": len(laser), "control_count": len(controls),
-        "synthetic_positive_count": len(positives), "calibration_passed": (bool(positives and max(positives) > .05) if all(r["primary_metric_available"] for r in groups["synthetic_positive"]) else None),
+        **_synthetic_calibration(groups["synthetic_positive"]),
         "primary_metric": primary_metric, "laser_mean_score": laser_mean, "control_mean_score": control_mean,
         "score_summary_unit": ("equal-weight capture medians" if tested else "primary measurements incomplete; unscored values omitted"
                                if measurement.get("status") == "incomplete" else "descriptive frames only; not independent n"),
-        "synthetic_positive_mean_score": _mean(scored(groups["synthetic_positive"])),
         "laser_confidence_interval": _descriptive(scored(laser)),
         "control_confidence_interval": _descriptive(scored(controls)),
         "mean_difference": inference.get("mean_difference") if tested else (None if laser_mean is None or control_mean is None else laser_mean - control_mean),
