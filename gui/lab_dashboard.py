@@ -1190,6 +1190,15 @@ class LabDashboardWindow(QMainWindow):
         self.session_compare_button = QPushButton("Compare unblinded sessions")
         self.session_compare_button.clicked.connect(self.compare_local_sessions)
         session_layout.addWidget(self.session_compare_button)
+        self.glyph_replay_button = QPushButton("Glyph Replay across saved runs")
+        self.glyph_replay_button.setToolTip("Review shape recurrence and controls without OCR labels")
+        self.glyph_replay_button.setEnabled(False)
+        self.glyph_replay_button.clicked.connect(self.start_glyph_replay)
+        session_layout.addWidget(self.glyph_replay_button)
+        self.glyph_selection_button = QPushButton("Save Glyph Replay selection")
+        self.glyph_selection_button.setEnabled(False)
+        self.glyph_selection_button.clicked.connect(self.save_glyph_selection)
+        session_layout.addWidget(self.glyph_selection_button)
         self.session_comparison_details = QTextEdit()
         self.session_comparison_details.setReadOnly(True)
         self.session_comparison_details.setMinimumHeight(170)
@@ -2116,6 +2125,87 @@ class LabDashboardWindow(QMainWindow):
             if not silent:
                 self._error(str(exc))
 
+    def _glyph_discovery_context(self):
+        if self._busy or not self.experiment_dir or not self.latest_report:
+            return None
+        report = self.latest_report
+        if report.get("review_state", {}).get("unblinded") is not True:
+            return None
+        return self.experiment_dir, report["run_id"]
+
+    def _choose_replay_crop(self, experiment: Path, run_id: str, *, allow_saved: bool):
+        from laserlab.glyph_replay import discovery_choices, read_discovery_selection, selection_ids
+
+        saved_label = "Use a saved Glyph Replay selection…"
+        try:
+            candidates = {" / ".join(key): key for key in discovery_choices(experiment, run_id)}
+            if not candidates:
+                self._error("This discovery run has no saved laser candidate crops for Glyph Replay.")
+                return None
+            choices = [*candidates]
+            if allow_saved:
+                choices.append(saved_label)
+            choice, accepted = QInputDialog.getItem(
+                self, "Select a discovery shape", "Choose a saved crop (first 300): blind ID / variant / ROI",
+                choices, editable=False,
+            )
+            if not accepted:
+                return None
+            if choice == saved_label:
+                path, _ = QFileDialog.getOpenFileName(self, "Open local Glyph Replay selection", "", "JSON (*.json)")
+                if not path:
+                    return None
+                receipt = read_discovery_selection(Path(path))
+                return selection_ids(receipt), receipt
+            return candidates[choice], None
+        except (OSError, ValueError, KeyError) as exc:
+            self._error(str(exc))
+            return None
+
+    def save_glyph_selection(self) -> None:
+        from laserlab.glyph_replay import save_discovery_selection
+
+        context = self._glyph_discovery_context()
+        if context is None:
+            return
+        discovery, run_id = context
+        picked = self._choose_replay_crop(discovery, run_id, allow_saved=False)
+        if picked is None:
+            return
+        (blind_id, variant, roi_id), _ = picked
+        path, _ = QFileDialog.getSaveFileName(self, "Save local Glyph Replay selection",
+                                              "glyph-replay-selection.json", "JSON (*.json)")
+        if not path:
+            return
+        self._run_worker(
+            "Saving local Glyph Replay selection",
+            lambda: save_discovery_selection(discovery, Path(path), blind_id=blind_id, variant=variant, roi_id=roi_id,
+                                             discovery_run_id=run_id),
+            lambda _: self.status.showMessage("Saved discovery selection. No holdout was read."),
+        )
+
+    def start_glyph_replay(self) -> None:
+        from laserlab.glyph_replay import glyph_replay
+        from .glyph_replay import GlyphReplayDialog
+
+        context = self._glyph_discovery_context()
+        if context is None:
+            return
+        discovery, run_id = context
+        picked = self._choose_replay_crop(discovery, run_id, allow_saved=True)
+        if picked is None:
+            return
+        (blind_id, variant, roi_id), receipt = picked
+        directory = QFileDialog.getExistingDirectory(self, "Choose a separate unblinded holdout experiment")
+        if not directory:
+            return
+        self._run_worker(
+            "Comparing saved shapes in the holdout",
+            lambda: glyph_replay(discovery, Path(directory), blind_id=blind_id, variant=variant, roi_id=roi_id,
+                                 discovery_run_id=run_id, selection_receipt=receipt, with_previews=True),
+            lambda payload: GlyphReplayDialog(*payload, parent=self).exec_(),
+        )
+
     def show_font_comparison_summary(self) -> None:
         content = _unblinded_font_summary_html(self.latest_report)
         if not content:
@@ -2778,6 +2868,8 @@ class LabDashboardWindow(QMainWindow):
         else:
             self.pair_quality_details.setHtml(pair_quality_html(report.get("pre_run_quality")))
         self.session_compare_button.setEnabled(unblinded and not self._busy)
+        self.glyph_replay_button.setEnabled(report.get("review_state", {}).get("unblinded") is True and not self._busy)
+        self.glyph_selection_button.setEnabled(report.get("review_state", {}).get("unblinded") is True and not self._busy)
         for key, label in self.metric_labels.items():
             value = summary.get(key, stats.get(key))
             label.setText("n/a" if value is None else str(value))
@@ -3116,6 +3208,8 @@ class LabDashboardWindow(QMainWindow):
             self.run_button,
             self.pair_quality_button,
             self.session_compare_button,
+            self.glyph_replay_button,
+            self.glyph_selection_button,
             self.session_export_button,
             self.record_replication_button,
             self.home_analyze_button,
@@ -3141,6 +3235,8 @@ class LabDashboardWindow(QMainWindow):
             self.unblind_button.setEnabled(not unblinded and complete)
             self.complete_review_button.setEnabled(not unblinded and not complete)
             self.session_compare_button.setEnabled(not report or unblinded)
+            self.glyph_replay_button.setEnabled(report.get("review_state", {}).get("unblinded") is True)
+            self.glyph_selection_button.setEnabled(report.get("review_state", {}).get("unblinded") is True)
             self.session_export_button.setEnabled(bool(self.session_comparison) and self.session_privacy.isChecked() and (not report or unblinded))
 
     def _error(self, message: str) -> None:

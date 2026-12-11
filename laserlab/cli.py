@@ -31,6 +31,27 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "glyph-replay-selection":
+            from .glyph_replay import save_discovery_selection
+            save_discovery_selection(Path(args.discovery), Path(args.output), blind_id=args.blind_id,
+                                     variant=args.variant, roi_id=args.roi_id)
+            print("Saved a local Glyph Replay selection; no holdout was read.")
+            return 0
+        if args.command == "glyph-replay":
+            from .glyph_replay import glyph_replay, read_discovery_selection, selection_ids
+            ids = (args.blind_id, args.variant, args.roi_id)
+            receipt = None
+            if args.selection:
+                if any(value is not None for value in ids):
+                    raise ValueError("Choose the saved selection or manual IDs, not both.")
+                receipt = read_discovery_selection(Path(args.selection))
+                ids = selection_ids(receipt)
+            elif not all(ids):
+                raise ValueError("Provide a saved --selection or all three manual discovery IDs.")
+            report, _ = glyph_replay(Path(args.discovery), Path(args.holdout), blind_id=ids[0],
+                                     variant=ids[1], roi_id=ids[2], selection_receipt=receipt)
+            print(json.dumps(report, indent=2, sort_keys=True, allow_nan=False))
+            return 0
         if args.command == "symbol-compare":
             import cv2
             from .symbol_comparison import compare_reported_and_laser_symbols
@@ -277,6 +298,20 @@ def build_parser() -> argparse.ArgumentParser:
         description="Blinded signal validation pipeline for laser captures.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    replay = subparsers.add_parser("glyph-replay", help="Compare a saved shape against a separate local run.")
+    replay.add_argument("--discovery", required=True, help="Folder of the unblinded discovery experiment.")
+    replay.add_argument("--holdout", required=True, help="Folder of a different unblinded holdout experiment.")
+    replay.add_argument("--selection", help="Local receipt from glyph-replay-selection, instead of manual IDs.")
+    replay.add_argument("--blind-id", help="Saved discovery frame's blind ID.")
+    replay.add_argument("--variant", help="Saved preprocessing variant for both runs.")
+    replay.add_argument("--roi-id", help="Saved discovery candidate crop ID.")
+    freeze = subparsers.add_parser("glyph-replay-selection", help="Save local discovery crop and method before replay.")
+    freeze.add_argument("--discovery", required=True)
+    freeze.add_argument("--blind-id", required=True)
+    freeze.add_argument("--variant", required=True)
+    freeze.add_argument("--roi-id", required=True)
+    freeze.add_argument("--output", required=True, help="New local selection JSON; existing files are preserved.")
 
     from .branding import BRAND_FONT_VARIANTS
     compare_symbols = subparsers.add_parser(
