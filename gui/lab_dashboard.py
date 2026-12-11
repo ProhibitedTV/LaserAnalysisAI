@@ -5,11 +5,12 @@ from __future__ import annotations
 import logging
 import math
 import os
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from PyQt5.QtCore import QThread, Qt, QUrl, pyqtSignal
+from PyQt5.QtCore import QLocale, QThread, Qt, QUrl, pyqtSignal
 from PyQt5.QtGui import QCloseEvent, QDesktopServices, QFont, QFontDatabase, QPixmap
 from PyQt5.QtWidgets import (
     QAction,
@@ -30,6 +31,7 @@ from PyQt5.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QProgressBar,
@@ -52,13 +54,14 @@ from laserlab.branding import (
 )
 from laserlab.font_ocr import FONT_OCR_ENV, configured_font_ocr_adapters
 from laserlab.font_qualification import inspect_font_resources
-from laserlab.artifacts import checked_image_artifact, load_json
+from laserlab.artifacts import IMAGE_EXTENSIONS, checked_image_artifact, load_json
 from laserlab.capture_inference import sample_class, source_class_label
 from laserlab.evidence_note import candidate_evidence_note, explicitly_unblinded, frame_time_label
 from laserlab.report import font_control_html, pair_quality_html
 from laserlab.replication import comparison_html
 from laserlab.catalog_cache import CatalogCache, refresh_catalog, open_saved_catalog
 from laserlab.diagnostics import (
+    _opencv_import_record,
     collect_diagnostics,
     configure_logging,
     export_support_bundle as write_support_bundle,
@@ -66,10 +69,13 @@ from laserlab.diagnostics import (
 )
 from laserlab.fixtures import list_fixtures
 from laserlab.manifest import latest_run_dir, load_manifest
+from laserlab.localization import (LANGUAGE_CHOICES, control_hint, is_translatable_label, label as localized_label,
+                                   normalize_language_choice, resolved_language, right_to_left)
 from laserlab.preferences import (load_preferences, remember_experiment, set_brand_font_variant as save_brand_font_variant,
-                                  set_last_source_directory, set_veilbreak_cache_enabled)
+                                  set_accessibility_preferences, set_interface_language, set_last_source_directory, set_veilbreak_cache_enabled)
 from laserlab.runtime import default_experiments_dir
-from laserlab.theme import badge_strip_html, dashboard_stylesheet, evidence_tone, quality_checklist_html
+from laserlab.theme import (APPEARANCE_LABELS, TEXT_SCALES, badge_strip_html, dashboard_stylesheet, evidence_tone,
+                            normalize_appearance, normalize_text_scale, quality_checklist_html)
 from .veilbreak_catalog import VeilbreakCatalogDialog
 from .research_exchange import ResearchExchangeDialog
 
@@ -343,6 +349,11 @@ class LabDashboardWindow(QMainWindow):
         self.session_comparison: dict[str, Any] | None = None
         self.comparison_directories: list[Path] = []
         self.preferences = preferences if preferences is not None else load_preferences()
+        self.appearance = normalize_appearance(self.preferences.get("appearance"))
+        self.text_scale = normalize_text_scale(self.preferences.get("text_scale"))
+        self._last_quality_lines = None
+        self.language_choice = normalize_language_choice(self.preferences.get("interface_language"))
+        self.language = resolved_language(self.language_choice, QLocale.system().name())
         self.protocol_presets = app_api.list_protocol_presets()
         self.brand_font_variant = self.preferences.get("brand_font_variant", "classic")
         if self.brand_font_variant != "system" and self.brand_font_variant not in BRAND_FONT_VARIANTS:
@@ -353,10 +364,18 @@ class LabDashboardWindow(QMainWindow):
         self._apply_style()
         self._load_fixtures()
         self._protocol_changed()
+        screen = self.screen()
+        if screen is None:
+            self.resize(1420, 900)
+        else:
+            work_area = screen.availableGeometry()
+            # Leave room for window decorations on small displays. The
+            # dashboard scroll area keeps the remaining controls reachable.
+            self.resize(min(1420, max(1, work_area.width() - 24)),
+                        min(900, max(1, work_area.height() - 48)))
 
     def _build_ui(self) -> None:
         self.setWindowTitle("LaserLab Community Science")
-        self.resize(1420, 900)
 
         file_menu = self.menuBar().addMenu("File")
         open_report = QAction("Open Latest Report", self)
@@ -402,6 +421,50 @@ class LabDashboardWindow(QMainWindow):
         self.font_ocr_options.setToolTip("Choose which CodeOfReality templates to compare in the next run.")
         self.font_ocr_options.triggered.connect(self.choose_font_ocr_variants)
         appearance_menu.addAction(self.font_ocr_options)
+
+        accessibility = self.menuBar().addMenu("Accessibility")
+        themes = accessibility.addMenu("Theme")
+        self.theme_actions = QActionGroup(self)
+        self.theme_actions.setExclusive(True)
+        for key, label in APPEARANCE_LABELS.items():
+            action = QAction(label, self)
+            action.setCheckable(True)
+            action.setChecked(self.appearance == key)
+            action.triggered.connect(lambda _checked=False, value=key: self._change_accessibility(appearance=value))
+            self.theme_actions.addAction(action)
+            themes.addAction(action)
+        sizes = accessibility.addMenu("Text size")
+        self.text_size_actions = QActionGroup(self)
+        self.text_size_actions.setExclusive(True)
+        for size in TEXT_SCALES:
+            action = QAction(f"{size}%", self)
+            action.setCheckable(True)
+            action.setChecked(self.text_scale == size)
+            action.triggered.connect(lambda _checked=False, value=size: self._change_accessibility(text_scale=value))
+            self.text_size_actions.addAction(action)
+            sizes.addAction(action)
+        languages = accessibility.addMenu("Language")
+        self.language_actions = QActionGroup(self)
+        self.language_actions.setExclusive(True)
+        for key, name in LANGUAGE_CHOICES.items():
+            action = QAction(name, self)
+            action.setData(key)
+            action.setCheckable(True)
+            action.setChecked(key == self.language_choice)
+            action.triggered.connect(lambda _checked=False, value=key: self._change_language(value))
+            self.language_actions.addAction(action)
+            languages.addAction(action)
+        accessibility.addSeparator()
+        self.control_help_action = QAction("Explain focused control", self)
+        self.control_help_action.setShortcut("F1")
+        self.control_help_action.triggered.connect(self._show_control_help)
+        accessibility.addAction(self.control_help_action)
+        jump_menu = accessibility.addMenu("Go to tab")
+        for index, name in enumerate(("Setup", "Run", "Review", "Compare", "Export")):
+            jump = QAction(name, self)
+            jump.setShortcut(f"Ctrl+{index + 1}")
+            jump.triggered.connect(lambda _checked=False, target=index: self._jump_to_tab(target))
+            jump_menu.addAction(jump)
 
         help_menu = self.menuBar().addMenu("Help")
         walkthrough = QAction("First-time walkthrough", self)
@@ -451,11 +514,159 @@ class LabDashboardWindow(QMainWindow):
         self.demo_banner.setVisible(False)
         central_layout.addWidget(self.demo_banner)
         central_layout.addWidget(self.tabs)
-        self.setCentralWidget(central)
+        # Large text and long translated labels must not force the window
+        # wider than the display. Keep every tab reachable through scrolling.
+        self.dashboard_scroll = QScrollArea()
+        self.dashboard_scroll.setWidgetResizable(True)
+        self.dashboard_scroll.setAccessibleName("Dashboard content")
+        self.dashboard_scroll.setWidget(central)
+        self.setCentralWidget(self.dashboard_scroll)
 
         self.status = QStatusBar()
         self.setStatusBar(self.status)
         self.status.showMessage(f"Ready / LaserLab v{__version__}")
+        self._capture_language_sources()
+        self._apply_language()
+
+    def _describe_controls(self) -> None:
+        """Use the same plain-language help for hover and assistive tools."""
+        for key, english in (
+            ("home_demo_button", "Try the app with included sample clips. It does not use your recordings."),
+            ("home_analyze_button", "Set up an experiment using a video or a folder of images on this device."),
+            ("home_open_button", "Open a folder that already contains a saved LaserLab experiment."),
+            ("home_walkthrough_button", "See a short explanation of the steps from setup to results."),
+            ("home_veilbreak_button", "Browse published experiment guides. No login or upload is required."),
+            ("experiment_path", "Choose where LaserLab saves this experiment. Pick a separate folder from your original images."),
+            ("source_path", "Choose one video or a folder that contains the images you want to check."),
+            ("kind_combo", "Pick Video for a movie file or Image set for a folder of still images."),
+            ("label_combo", "Say what this recording is for. A matched comparison is a separate recording made under similar conditions. These labels stay hidden during blind review."),
+            ("footage_class_combo", "Describe what the recording shows. Choose a fixture type for a practice or calibration sample."),
+            ("wavelength_nm", "Record the laser wavelength from the label or documentation, in nanometres. Leave it at Unknown if unsure."),
+            ("safety_ack_check", "Mark this only if you already reviewed safety. This box records your review; it does not check the equipment."),
+            ("sampling_profile", "Choose a starting point for how many frames to keep. Quick uses fewer frames; wider checks use more time and storage."),
+            ("all_frames", "Try every frame instead of skipping frames. The frame limit can still stop the import."),
+            ("frame_interval", "When skipping frames, use every Nth frame. For example, 5 keeps one out of every five frames."),
+            ("max_frames", "Stop after this many imported frames. To remove the limit, choose All frames and set this to zero."),
+            ("deduplicate_frames", "Skip frames that look almost the same to save space. Different frames from one video are still one recording."),
+            ("add_capture_button", "Add this recording to the current experiment with the settings shown above. This does not run the analysis."),
+            ("capture_advanced_button", "Show optional details about how the recording was made and how frames are selected."),
+            ("protocol_combo", "Choose what kind of pattern to look for. The description below explains each choice."),
+            ("protocol_advanced_button", "Show optional settings for what to measure and which part of the image to check."),
+            ("primary_metric_combo", "Choose the main number used to compare results, such as pattern strength or text-like shapes. A high score is not proof of a message."),
+            ("preprocessing_intensity", "Choose how many ways to adjust the image before checking it. Wide tries more adjustments and takes longer."),
+            ("control_generation", "Choose whether the app makes extra test images for comparison. They do not replace a separate matched recording."),
+            ("frame_sampling_mode", "Choose how video frames are picked: at regular intervals, when the scene changes, or one by one."),
+            ("roi_enabled", "Check only a rectangle inside each image. Leave this off to check the whole image."),
+            ("roi_x", "Where the rectangle starts, in pixels from the left edge."),
+            ("roi_y", "Where the rectangle starts, in pixels from the top edge."),
+            ("roi_w", "Width of the selected rectangle, in pixels."),
+            ("roi_h", "Height of the selected rectangle, in pixels."),
+            ("apply_protocol_button", "Save these analysis choices for this experiment. This does not start a run."),
+            ("profile_combo", "Choose how many versions of each image to check. Wide tries more; Auto follows the preset."),
+            ("blind_seed", "Use the same number with the same inputs if you want to repeat the hidden-label shuffle."),
+            ("pair_quality_button", "Check for missing details or differences between the recording and its comparison before running."),
+            ("run_button", "Check the images using the saved plan. The app hides which recording each result came from until you reveal it."),
+            ("review_family_filter", "Show only one kind of pattern in the results list. This does not change the analysis."),
+            ("review_variant_filter", "Show results from one way of preparing the images. Choose All to see every version."),
+            ("review_ocr_filter", "Filter the list by whether the text reader returned anything. Text output can be wrong; no output does not mean no pattern."),
+            ("review_min_score", "Hide results below this score. This changes the list, not the analysis; the score is not a probability."),
+            ("review_min_persistence", "Hide results that show up less consistently across frames. Repeated frames do not count as separate recordings."),
+            ("show_processed_overlay", "Draw boxes around areas the app flagged, without changing the saved image."),
+            ("show_crop_overlay", "Show a close-up of the area the app flagged."),
+            ("complete_review_button", "Mark your first look complete while recording labels are still hidden."),
+            ("unblind_button", "Reveal which recording each result came from so you can compare them. Do this after your first review."),
+            ("save_review_button", "Save your note about this result locally. It does not change the scores."),
+            ("font_summary_button", "See how often each reference font found a possible shape match, found none, or could not run. Possible matches are not decoded text."),
+            ("session_compare_button", "Compare saved runs whose recording labels have already been revealed. Reusing the same footage is not an independent repeat."),
+            ("export_csv_button", "Save the candidate list as a file a spreadsheet can open. Nothing is uploaded."),
+            ("export_bundle_button", "Save a ZIP with the report and review files on this device. It does not upload them."),
+            ("include_media", "Add original recordings to the ZIP after you reveal the labels. Leave off to keep originals out. Check privacy and permission before sharing."),
+            ("system_check_button", "See which build you opened and whether the app can read media and use optional text-reading tools."),
+            ("support_bundle_button", "Save troubleshooting details without original recordings. Check the contents before sharing."),
+        ):
+            widget = getattr(self, key)
+            hint = control_hint(self.language, key, english)
+            widget.setToolTip(hint)
+            widget.setAccessibleDescription(hint)
+
+    def _capture_language_sources(self) -> None:
+        """Capture original UI labels once, before any experiment data loads."""
+        self._language_sources: list[tuple[Callable[[str], None], str]] = []
+        for kind in (QLabel, QPushButton, QCheckBox, QAction, QGroupBox, QMenu):
+            for control in self.findChildren(kind):
+                if kind in (QGroupBox, QMenu):
+                    self._language_sources.append((control.setTitle, control.title()))
+                elif control not in (self.unblind_button, self.complete_review_button):
+                    self._language_sources.append((control.setText, control.text()))
+        for tabs in (self.tabs, self.setup_steps):
+            for index in range(tabs.count()):
+                self._language_sources.append(
+                    (lambda text, target=tabs, item=index: target.setTabText(item, text), tabs.tabText(index))
+                )
+        # Only translate combo displays whose logic uses the stable item data.
+        for combo in (self.kind_combo, self.label_combo):
+            for index in range(combo.count()):
+                self._language_sources.append(
+                    (lambda text, target=combo, item=index: target.setItemText(item, text), combo.itemText(index))
+                )
+
+    def _apply_language(self) -> None:
+        for setter, english in self._language_sources:
+            translated = localized_label(self.language, english)
+            # Leave live labels with no catalog entry untouched during a language change.
+            if is_translatable_label(english):
+                setter(translated)
+        self.setLayoutDirection(Qt.RightToLeft if right_to_left(self.language) else Qt.LeftToRight)
+        # Paths and measured numbers keep the same order under RTL layout.
+        self.source_path.setLayoutDirection(Qt.LeftToRight)
+        self.experiment_path.setLayoutDirection(Qt.LeftToRight)
+        self._describe_controls()
+        self._apply_review_captions()
+        self._reflow_start_actions()
+        self._render_capture_guidance()
+
+    def _change_language(self, choice: str) -> None:
+        self.language_choice = normalize_language_choice(choice)
+        self.language = resolved_language(self.language_choice, QLocale.system().name())
+        self._apply_language()
+        try:
+            self.preferences = set_interface_language(self.language_choice)
+        except OSError:
+            self.status.showMessage("Language changed for this session. LaserLab could not save the choice.")
+        else:
+            self.status.showMessage(LANGUAGE_CHOICES[self.language_choice])
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._reflow_start_actions()
+
+    def _reflow_start_actions(self) -> None:
+        if not hasattr(self, "_start_action_grid"):
+            return
+        grid = self._start_action_grid
+        buttons = self._start_action_buttons
+        # A font that fits on one platform may wrap or clip at the same
+        # window width on another. Measure the styled controls themselves.
+        hints = []
+        for button in buttons:
+            button.ensurePolished()
+            hints.append(max(button.minimumWidth(), button.minimumSizeHint().width()))
+        usable = self.width() - 84  # Reserve borders, scrollbars, and page margins.
+        spacing = max(0, grid.horizontalSpacing())
+        columns = 1
+        for count in (3, 2):
+            required = sum(max(hints[index::count]) for index in range(count)) + spacing * (count - 1)
+            if required <= usable:
+                columns = count
+                break
+        if getattr(self, "_start_action_columns", None) == columns:
+            return
+        self._start_action_columns = columns
+        for column in range(4):
+            grid.setColumnStretch(column, int(column == columns))
+        for index, button in enumerate(buttons):
+            grid.removeWidget(button)
+            grid.addWidget(button, index // columns, index % columns)
 
     def _setup_tab(self) -> QWidget:
         page = QWidget()
@@ -484,7 +695,7 @@ class LabDashboardWindow(QMainWindow):
         layout.addWidget(beginner_tip)
 
         actions = QGroupBox("Start")
-        action_layout = QHBoxLayout(actions)
+        action_layout = QGridLayout(actions)
         self.home_demo_button = QPushButton("Run bundled demo")
         self.home_demo_button.setToolTip(
             "Try the buttons using public practice clips. The demo is not a matched scientific test."
@@ -495,9 +706,6 @@ class LabDashboardWindow(QMainWindow):
         self.home_analyze_button.clicked.connect(self.analyze_my_footage)
         self.home_open_button = QPushButton("Open existing experiment")
         self.home_open_button.clicked.connect(self.open_existing_experiment)
-        action_layout.addWidget(self.home_demo_button)
-        action_layout.addWidget(self.home_analyze_button)
-        action_layout.addWidget(self.home_open_button)
         self.home_veilbreak_button = QPushButton("Explore Veilbreak protocols")
         self.home_veilbreak_button.setToolTip(
             "Browse published community protocols read-only; no login or upload required."
@@ -505,11 +713,12 @@ class LabDashboardWindow(QMainWindow):
         self.home_veilbreak_button.clicked.connect(
             lambda: self.browse_veilbreak("protocols")
         )
-        action_layout.addWidget(self.home_veilbreak_button)
         self.home_walkthrough_button = QPushButton("How it works")
         self.home_walkthrough_button.clicked.connect(self.show_quick_start)
-        action_layout.addWidget(self.home_walkthrough_button)
-        action_layout.addStretch(1)
+        self._start_action_grid = action_layout
+        self._start_action_buttons = (self.home_demo_button, self.home_analyze_button, self.home_open_button,
+                                     self.home_veilbreak_button, self.home_walkthrough_button)
+        self._reflow_start_actions()
         layout.addWidget(actions)
 
         self.setup_steps = QTabWidget()
@@ -565,7 +774,9 @@ class LabDashboardWindow(QMainWindow):
         browse_exp.clicked.connect(self.browse_experiment)
         open_exp = QPushButton("Create / Open")
         open_exp.clicked.connect(self.open_experiment)
-        experiment_layout.addWidget(QLabel("Directory"), 0, 0)
+        experiment_path_label = QLabel("Directory")
+        experiment_path_label.setBuddy(self.experiment_path)
+        experiment_layout.addWidget(experiment_path_label, 0, 0)
         experiment_layout.addWidget(self.experiment_path, 0, 1)
         experiment_layout.addWidget(browse_exp, 0, 2)
         experiment_layout.addWidget(open_exp, 0, 3)
@@ -607,14 +818,22 @@ class LabDashboardWindow(QMainWindow):
         how_to_record.setObjectName("subtitle")
         how_to_record.setWordWrap(True)
         layout.addWidget(how_to_record)
+        self.capture_guidance = QLabel()
+        self.capture_guidance.setWordWrap(True)
+        self.capture_guidance.hide()
+        self._capture_guidance_text = ""
+        layout.addWidget(self.capture_guidance)
 
         source_group = QGroupBox("Choose your recording")
-        source_layout = QGridLayout(source_group)
+        source_layout = QFormLayout(source_group)
+        source_layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        source_layout.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.source_path = QLineEdit()
         browse_source = QPushButton("Browse")
         browse_source.clicked.connect(self.browse_source)
         self.kind_combo = QComboBox()
-        self.kind_combo.addItems(["video", "image-set"])
+        for kind in ("video", "image-set"):
+            self.kind_combo.addItem(kind, kind)
         self.label_combo = QComboBox()
         for display, code in (
             ("Laser recording", "laser"),
@@ -675,33 +894,32 @@ class LabDashboardWindow(QMainWindow):
         self.add_capture_button = QPushButton("Add Capture")
         self.add_capture_button.clicked.connect(self.add_capture)
 
-        source_layout.addWidget(QLabel("Video or image folder"), 0, 0)
-        source_layout.addWidget(self.source_path, 0, 1, 1, 4)
-        source_layout.addWidget(browse_source, 0, 5)
-        source_layout.addWidget(QLabel("Recording type"), 1, 0)
-        source_layout.addWidget(self.kind_combo, 1, 1)
-        source_layout.addWidget(QLabel("What is this recording?"), 1, 2)
-        source_layout.addWidget(self.label_combo, 1, 3)
-        source_layout.addWidget(QLabel("Footage type"), 2, 0)
-        source_layout.addWidget(self.footage_class_combo, 2, 1, 1, 3)
+        file_row = QWidget()
+        file_layout = QHBoxLayout(file_row)
+        file_layout.setContentsMargins(0, 0, 0, 0)
+        file_layout.addWidget(self.source_path, 1)
+        file_layout.addWidget(browse_source)
+        source_label = QLabel("&Video or image folder")
+        source_layout.addRow(source_label, file_row)
+        source_label.setBuddy(self.source_path)
+        source_layout.addRow("Recording &type", self.kind_combo)
+        source_layout.addRow("What is this &recording?", self.label_combo)
+        source_layout.addRow("Footage type", self.footage_class_combo)
         layout.addWidget(source_group)
 
         essentials = QGroupBox("Capture essentials")
-        essential_layout = QGridLayout(essentials)
-        essential_layout.addWidget(QLabel("Laser pattern"), 0, 0)
-        essential_layout.addWidget(self.laser_pattern_combo, 0, 1)
-        essential_layout.addWidget(QLabel("Wavelength"), 0, 2)
-        essential_layout.addWidget(self.wavelength_nm, 0, 3)
-        essential_layout.addWidget(QLabel("Projection surface"), 1, 0)
-        essential_layout.addWidget(self.surface_combo, 1, 1)
-        essential_layout.addWidget(self.camera_fixed_check, 2, 0)
-        essential_layout.addWidget(self.beam_fixed_check, 2, 1)
-        essential_layout.addWidget(self.non_reflective_check, 2, 2)
-        essential_layout.addWidget(self.not_saturated_check, 2, 3)
-        essential_layout.addWidget(self.safety_ack_check, 3, 0, 1, 2)
+        essential_layout = QFormLayout(essentials)
+        essential_layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        essential_layout.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        essential_layout.addRow("Laser pattern", self.laser_pattern_combo)
+        essential_layout.addRow("Wavelength", self.wavelength_nm)
+        essential_layout.addRow("Projection surface", self.surface_combo)
+        for field in (self.camera_fixed_check, self.beam_fixed_check, self.non_reflective_check,
+                      self.not_saturated_check, self.safety_ack_check):
+            essential_layout.addRow(field)
         unknown_help = QLabel("For capture facts: partly checked = unknown, checked = yes, empty = no. Leave unknown settings unset.")
         unknown_help.setWordWrap(True)
-        essential_layout.addWidget(unknown_help, 4, 0, 1, 4)
+        essential_layout.addRow(unknown_help)
         layout.addWidget(essentials)
         safety_notice = QLabel(
             "Use a fixed mount, beam stop, non-reflective target, and trained handling. Never view or align a beam at eye level."
@@ -714,7 +932,9 @@ class LabDashboardWindow(QMainWindow):
         self.capture_advanced_button.setCheckable(True)
         layout.addWidget(self.capture_advanced_button)
         self.capture_advanced = QWidget()
-        advanced_layout = QGridLayout(self.capture_advanced)
+        advanced_layout = QFormLayout(self.capture_advanced)
+        advanced_layout.setRowWrapPolicy(QFormLayout.WrapLongRows)
+        advanced_layout.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
         self.projection_distance = QDoubleSpinBox()
         self.projection_distance.setRange(0.0, 10000.0)
         self.projection_distance.setDecimals(2)
@@ -744,38 +964,29 @@ class LabDashboardWindow(QMainWindow):
         self.external_dataset_reference = QLineEdit()
         self.external_dataset_reference.setPlaceholderText("Optional corpus/archive reference")
         self.symbol_corpus_compared = QCheckBox("Compared with a symbol corpus")
-        advanced_layout.addWidget(QLabel("Projection distance"), 0, 0)
-        advanced_layout.addWidget(self.projection_distance, 0, 1)
-        advanced_layout.addWidget(QLabel("Rated power"), 0, 2)
-        advanced_layout.addWidget(self.rated_power, 0, 3)
-        advanced_layout.addWidget(QLabel("Laser class"), 1, 0)
-        advanced_layout.addWidget(self.laser_class, 1, 1)
-        advanced_layout.addWidget(QLabel("Diffraction optic"), 1, 2)
-        advanced_layout.addWidget(self.diffraction_optic, 1, 3)
-        advanced_layout.addWidget(QLabel("Manufacturer / model"), 2, 0)
-        advanced_layout.addWidget(self.manufacturer_model, 2, 1)
-        advanced_layout.addWidget(QLabel("Mount"), 2, 2)
-        advanced_layout.addWidget(self.mount_type, 2, 3)
-        advanced_layout.addWidget(self.cross_center_visible, 3, 0)
-        advanced_layout.addWidget(self.entire_cross_visible, 3, 1)
-        advanced_layout.addWidget(self.surface_texture_visible, 3, 2)
-        advanced_layout.addWidget(QLabel("Geometry notes"), 4, 0)
-        advanced_layout.addWidget(self.geometry_notes, 4, 1, 1, 3)
-        advanced_layout.addWidget(QLabel("Intermediate layer"), 5, 0)
-        advanced_layout.addWidget(self.intermediate_notes, 5, 1, 1, 3)
-        advanced_layout.addWidget(QLabel("Room lighting"), 6, 0)
-        advanced_layout.addWidget(self.room_lighting_notes, 6, 1, 1, 3)
-        advanced_layout.addWidget(QLabel("External corpus/reference"), 7, 0)
-        advanced_layout.addWidget(self.external_dataset_reference, 7, 1, 1, 2)
-        advanced_layout.addWidget(self.symbol_corpus_compared, 7, 3)
-        advanced_layout.addWidget(QLabel("Sampling profile"), 8, 0)
-        advanced_layout.addWidget(self.sampling_profile, 8, 1)
-        advanced_layout.addWidget(QLabel("Frame interval"), 8, 2)
-        advanced_layout.addWidget(self.frame_interval, 8, 3)
-        advanced_layout.addWidget(QLabel("Max frames"), 9, 0)
-        advanced_layout.addWidget(self.max_frames, 9, 1)
-        advanced_layout.addWidget(self.all_frames, 9, 2)
-        advanced_layout.addWidget(self.deduplicate_frames, 9, 3)
+        for label, field in (
+            ("Projection distance", self.projection_distance),
+            ("Rated power", self.rated_power),
+            ("Laser class", self.laser_class),
+            ("Diffraction optic", self.diffraction_optic),
+            ("Manufacturer / model", self.manufacturer_model),
+            ("Mount", self.mount_type),
+        ):
+            advanced_layout.addRow(label, field)
+        for field in (self.cross_center_visible, self.entire_cross_visible, self.surface_texture_visible):
+            advanced_layout.addRow(field)
+        for label, field in (
+            ("Geometry notes", self.geometry_notes),
+            ("Intermediate layer", self.intermediate_notes),
+            ("Room lighting", self.room_lighting_notes),
+            ("External corpus/reference", self.external_dataset_reference),
+            ("Sampling profile", self.sampling_profile),
+            ("Frame interval", self.frame_interval),
+            ("Max frames", self.max_frames),
+        ):
+            advanced_layout.addRow(label, field)
+        for field in (self.symbol_corpus_compared, self.all_frames, self.deduplicate_frames):
+            advanced_layout.addRow(field)
         self.independent_pair_id = QLineEdit()
         self.independent_pair_id.setPlaceholderText("Optional non-identifying ID shared by one independent laser/control pair")
         self.pair_exchangeability = QCheckBox("Independent pair; within-pair exchangeability justified")
@@ -783,22 +994,19 @@ class LabDashboardWindow(QMainWindow):
             "Only declare this for independently acquired pairs with a justified exchangeable design under the null. "
             "Copies, extra frames, and different filenames are not independent repeats. Leave unset if unknown."
         )
-        advanced_layout.addWidget(QLabel("Independent matched pair ID"), 12, 0)
-        advanced_layout.addWidget(self.independent_pair_id, 12, 1, 1, 3)
-        advanced_layout.addWidget(self.pair_exchangeability, 13, 0, 1, 4)
-        for row, label, field in (
-            (14, "Camera / device", self.camera_description),
-            (15, "Exposure settings", self.exposure_description),
-            (16, "Focus settings", self.focus_description),
-            (17, "Compression history", self.compression_description),
+        advanced_layout.addRow("Independent matched pair ID", self.independent_pair_id)
+        advanced_layout.addRow(self.pair_exchangeability)
+        for label, field in (
+            ("Camera / device", self.camera_description),
+            ("Exposure settings", self.exposure_description),
+            ("Focus settings", self.focus_description),
+            ("Compression history", self.compression_description),
         ):
-            advanced_layout.addWidget(QLabel(label), row, 0)
-            advanced_layout.addWidget(field, row, 1, 1, 3)
+            advanced_layout.addRow(label, field)
         self.acquisition_source_hash = QLineEdit()
         self.acquisition_source_hash.setPlaceholderText("Optional known original acquisition SHA-256; leave unknown lineage unset")
         self.acquisition_source_hash.setToolTip("For session replication: record the original acquisition hash, including when importing a derived clip. Shared originals are not independent sessions.")
-        advanced_layout.addWidget(QLabel("Original acquisition SHA-256"), 18, 0)
-        advanced_layout.addWidget(self.acquisition_source_hash, 18, 1, 1, 3)
+        advanced_layout.addRow("Original acquisition SHA-256", self.acquisition_source_hash)
         self.capture_advanced.setVisible(False)
         self.capture_advanced_button.toggled.connect(self.capture_advanced.setVisible)
         self.capture_advanced_button.toggled.connect(
@@ -1000,6 +1208,7 @@ class LabDashboardWindow(QMainWindow):
         self.unblind_button = QPushButton("Unblind and compare")
         self.unblind_button.setObjectName("dangerButton")
         self.unblind_button.clicked.connect(self.unblind_review)
+        self._review_captions = ("Unblind and compare", "Mark review complete")
         self.complete_review_button = QPushButton("Mark review complete")
         self.complete_review_button.clicked.connect(self.mark_review_complete)
         self.font_summary_button = QPushButton("Font comparison summary")
@@ -1382,20 +1591,80 @@ class LabDashboardWindow(QMainWindow):
         layout.addWidget(info)
         return page
 
+    def _change_accessibility(self, *, appearance: str | None = None, text_scale: int | None = None) -> None:
+        if appearance is not None:
+            self.appearance = normalize_appearance(appearance)
+        if text_scale is not None:
+            self.text_scale = normalize_text_scale(text_scale)
+        self._apply_style()
+        if self.latest_report:
+            self.badges_label.setText(badge_strip_html(self.latest_report.get("badges", []), appearance=self.appearance))
+        if self._last_quality_lines is not None:
+            self._render_quality_checklist()
+        try:
+            self.preferences = set_accessibility_preferences(self.appearance, self.text_scale)
+        except OSError:
+            self.status.showMessage("Display changed for this session. LaserLab could not save the choice.")
+        else:
+            self.status.showMessage(f"{APPEARANCE_LABELS[self.appearance]} theme; text {self.text_scale}%")
+
+    def _jump_to_tab(self, index: int) -> None:
+        if not self.tabs.isTabVisible(index) or not self.tabs.isTabEnabled(index):
+            self.status.showMessage(localized_label(self.language, "This tab is not available at this step."))
+            return
+        self.tabs.setCurrentIndex(index)
+        self._focus_tab_control(index)
+
+    def _focus_tab_control(self, index: int) -> None:
+        setup_fields = {
+            0: self.experiment_path, 1: self.source_path, 2: self.protocol_combo, 3: self.run_demo_button,
+        }
+        controls = (
+            setup_fields.get(self.setup_steps.currentIndex()), self.run_button, self.candidate_table,
+            self.session_compare_button, self.export_bundle_button,
+        )
+        target = controls[index]
+        if target is not None and target.isVisible() and target.isEnabled():
+            target.setFocus(Qt.TabFocusReason)
+            self.dashboard_scroll.ensureWidgetVisible(target)
+        else:
+            self.tabs.tabBar().setFocus(Qt.TabFocusReason)
+
+    def _show_control_help(self) -> None:
+        widget = QApplication.focusWidget()
+        description = ""
+        while widget is not None and widget is not self:
+            description = widget.accessibleDescription() or widget.toolTip()
+            if description:
+                break
+            widget = widget.parentWidget()
+        dialog = QMessageBox(self)
+        # Top-level Qt dialogs do not inherit their parent's layout direction.
+        dialog.setLayoutDirection(self.layoutDirection())
+        dialog.setWindowTitle(localized_label(self.language, "Control help"))
+        dialog.setTextFormat(Qt.PlainText)
+        dialog.setTextInteractionFlags(Qt.TextSelectableByKeyboard | Qt.TextSelectableByMouse)
+        dialog.setText(description or localized_label(self.language, "Use Tab to move to a control. Press F1 for its description."))
+        dialog.setStandardButtons(QMessageBox.Ok)
+        dialog.button(QMessageBox.Ok).setText(localized_label(self.language, "Close"))
+        dialog.exec_()
+
     def _apply_style(self) -> None:
-        self.setStyleSheet(dashboard_stylesheet(self.brand_font_family))
+        family = None if self.appearance == "high_contrast" else self.brand_font_family
+        self.setStyleSheet(dashboard_stylesheet(family, appearance=self.appearance, text_scale=self.text_scale))
         # Qt combines Symbols Regular, 3D and Outline under one OpenType
         # typographic family. Font stylesheet family alone would display the
         # Regular face for all three choices; apply the correct styleName to
         # the decorative wordmark labels only.
         styled = BRAND_STYLED_VARIANTS.get(self.brand_font_variant)
         for label in self.findChildren(QLabel, "brandWordmark"):
-            if styled is not None and self.brand_font_family == styled[0]:
-                font = QFontDatabase().font(styled[0], styled[1], 36)
+            if styled is not None and family == styled[0]:
+                font = QFontDatabase().font(styled[0], styled[1], round(36 * self.text_scale / 100))
                 font.setStyleName(styled[1])
                 label.setFont(font)
             else:
                 label.setFont(QFont())
+        self._reflow_start_actions()
 
     def change_brand_font(self, variant: str) -> None:
         """Switch decorative wordmark font without affecting scientific content."""
@@ -1558,25 +1827,9 @@ class LabDashboardWindow(QMainWindow):
 
     def show_quick_start(self) -> None:
         """Short, supportive guide for users without a technical background."""
-        QMessageBox.information(
-            self,
-            "LaserLab / First-time walkthrough",
-            "Welcome to LaserLab!\n\n"
-            "1. Click Run bundled demo to practice with included public videos. "
-            "The demo clips are NOT matched scientific controls.\n\n"
-            "2. For your own footage, click Analyze my footage. "
-            "LaserLab opens a local experiment folder and lets you choose a video.\n\n"
-            "3. Add a second, matched comparison recording from a similar camera setup. "
-            "Without a suitable control, a striking pattern can be an ordinary artifact. "
-            "One pair remains descriptive: extra frames are not new experiments. Statistical comparisons "
-            "need at least five independently acquired, predeclared matched pairs and suitable conditions.\n\n"
-            "4. Choose an Analysis Plan and Run. Inspect proposed shapes in Review "
-            "before you explicitly reveal which recording they came from.\n\n"
-            "5. A score or OCR fragment is not proof of a message or its origin. "
-            "Null findings are useful too. Exporting or sharing is always optional.\n\n"
-            "Keep lasers away from eyes and reflective surfaces. "
-            "No Veilbreak account, API key, or programming experience is needed to start.",
-        )
+        from .walkthrough import WalkthroughDialog
+
+        WalkthroughDialog(self.language, self).exec_()
 
     def _preview_label(self, text: str) -> QLabel:
         label = QLabel(text)
@@ -1634,11 +1887,14 @@ class LabDashboardWindow(QMainWindow):
 
     def browse_source(self) -> None:
         start_dir = str(self.preferences.get("last_source_directory") or "")
-        if self.kind_combo.currentText() == "image-set":
-            path = QFileDialog.getExistingDirectory(self, "Image Set", start_dir)
+        if self.kind_combo.currentData() == "image-set":
+            path = QFileDialog.getExistingDirectory(self, localized_label(self.language, "Choose image folder"), start_dir)
         else:
+            video_filter = localized_label(self.language, "Videos")
+            all_filter = localized_label(self.language, "All files")
             path, _ = QFileDialog.getOpenFileName(
-                self, "Video Source", start_dir, "Videos (*.mp4 *.avi *.mov *.mkv *.webm *.ogv);;All files (*.*)"
+                self, localized_label(self.language, "Choose video"), start_dir,
+                f"{video_filter} (*.mp4 *.avi *.mov *.mkv *.webm *.ogv);;{all_filter} (*.*)",
             )
         if path:
             self.source_path.setText(path)
@@ -1848,9 +2104,15 @@ class LabDashboardWindow(QMainWindow):
             self._error(f"Support bundle export failed: {exc}")
 
     def open_log_folder(self) -> None:
-        path = get_state_dir() / "logs"
-        path.mkdir(parents=True, exist_ok=True)
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.resolve())))
+        try:
+            path = get_state_dir() / "logs"
+            path.mkdir(parents=True, exist_ok=True)
+            folder_url = QUrl.fromLocalFile(str(path.resolve()))
+        except (OSError, RuntimeError):
+            self._error("LaserLab could not open its log folder. The folder may be missing or not writable.")
+            return
+        if not QDesktopServices.openUrl(folder_url):
+            self._error("LaserLab could not open the log folder in your file manager.")
 
     def show_about(self) -> None:
         QMessageBox.information(
@@ -1871,23 +2133,57 @@ class LabDashboardWindow(QMainWindow):
         if self.is_demo_experiment:
             self._error("This is a practice demo. Choose Try your own footage before adding recordings.")
             return
-        source = Path(self.source_path.text())
-        max_frames = None if self.max_frames.value() == 0 else self.max_frames.value()
+        # Capture the user's choices on the Qt UI thread. The worker must
+        # only see plain values, not widgets that can change after submission.
+        capture_options = dict(
+            experiment_dir=experiment,
+            source=Path(self.source_path.text()),
+            kind=self.kind_combo.currentData(),
+            label=self.label_combo.currentData(),
+            all_frames=self.all_frames.isChecked(),
+            frame_interval=self.frame_interval.value(),
+            max_frames=self.max_frames.value() or None,
+            sampling_profile=self.sampling_profile.currentText(),
+            sampling_mode=self.frame_sampling_mode.currentText(),
+            deduplicate=self.deduplicate_frames.isChecked(),
+            capture_metadata=self._capture_metadata(),
+        )
 
         def task() -> dict[str, Any]:
-            return app_api.add_capture(
-                experiment_dir=experiment,
-                source=source,
-                kind=self.kind_combo.currentText(),
-                label=self.label_combo.currentData(),
-                all_frames=self.all_frames.isChecked(),
-                frame_interval=self.frame_interval.value(),
-                max_frames=max_frames,
-                sampling_profile=self.sampling_profile.currentText(),
-                sampling_mode=self.frame_sampling_mode.currentText(),
-                deduplicate=self.deduplicate_frames.isChecked(),
-                capture_metadata=self._capture_metadata(),
-            )
+            # Check on the worker: a disconnected drive must not block the UI.
+            # A single supported image is still valid in image-set mode.
+            source = capture_options["source"]
+            kind = capture_options["kind"]
+            try:
+                resolved = source.resolve()
+                mode = resolved.stat().st_mode
+            except (OSError, RuntimeError, ValueError):
+                mode = None  # Let the existing import path report other failures.
+            if mode is not None and kind == "video" and stat.S_ISDIR(mode):
+                raise ValueError("You chose a folder. Switch the recording type to image-set or choose a video file.")
+            if (mode is not None and kind == "image-set" and stat.S_ISREG(mode)
+                    and resolved.suffix.lower() not in IMAGE_EXTENSIONS):
+                raise ValueError("Choose an image folder or a supported image. For a video file, switch the recording type to Video.")
+            # On source Linux installs an incomplete native runtime can
+            # terminate the whole process, even from a background thread.
+            # Probe it out of process before reading or staging any media.
+            media_runtime = _opencv_import_record()
+            if media_runtime.get("status") == "failed":
+                raise RuntimeError(
+                    "LaserLab could not load its image and video tools. No capture was added. "
+                    "Open Help > System Check and review the Troubleshooting guide for your installation."
+                )
+            if media_runtime.get("status") == "timeout":
+                raise RuntimeError(
+                    "The image and video tools did not respond. No capture was added. "
+                    "Try again, or open Help > System Check if it keeps happening."
+                )
+            if media_runtime.get("status") == "probe_failed":
+                raise RuntimeError(
+                    "LaserLab could not check its image and video tools. No capture was added. "
+                    "Try again, or open Help > System Check if it keeps happening."
+                )
+            return app_api.add_capture(**capture_options)
 
         self._run_worker("Adding capture", task, self._capture_added)
 
@@ -2079,6 +2375,7 @@ class LabDashboardWindow(QMainWindow):
             return
         # Role-specific setup details must not survive into sealed review widgets.
         self.pair_quality_details.setPlainText("Pair Quality source details are sealed during review.")
+        self._last_quality_lines = None
         self.quality_checklist.setPlainText("Source details remain sealed until explicit unblinding.")
         self._clear_session_comparison("Session comparison is unavailable during the active sealed review.")
         self._run_worker("Running analysis", lambda: app_api.run_analysis(experiment_dir=experiment, **run_options),
@@ -2140,13 +2437,24 @@ class LabDashboardWindow(QMainWindow):
         experiment = self._require_experiment()
         if not experiment:
             return
-        answer = QMessageBox.question(
-            self,
-            "Unblind review",
-            "Reveal source roles and provenance, then compute matched-control statistics? This cannot be reversed for this run.",
+        confirm = QMessageBox(
+            QMessageBox.Question,
+            localized_label(self.language, "Reveal sources?"),
+            localized_label(
+                self.language,
+                "This shows which recordings the results came from and runs the comparison. "
+                "You cannot hide the sources again for this run.",
+            ),
             QMessageBox.Yes | QMessageBox.Cancel,
-            QMessageBox.Cancel,
+            self,
         )
+        confirm.setLayoutDirection(self.layoutDirection())
+        confirm.setDefaultButton(QMessageBox.Cancel)
+        confirm.setEscapeButton(QMessageBox.Cancel)
+        confirm.button(QMessageBox.Yes).setText(localized_label(self.language, "Reveal sources"))
+        confirm.button(QMessageBox.Cancel).setText(localized_label(self.language, "Cancel"))
+        answer = confirm.exec_()
+        confirm.deleteLater()
         if answer != QMessageBox.Yes:
             return
         self._run_worker("Unblinding review", lambda: app_api.unblind_latest_run(experiment), self._unblind_finished)
@@ -2158,7 +2466,10 @@ class LabDashboardWindow(QMainWindow):
         try:
             app_api.complete_review(experiment)
             self.refresh_review(silent=True)
-            self.status.showMessage("Blind review marked complete")
+            if self.unblind_button.isVisible() and self.unblind_button.isEnabled():
+                self.unblind_button.setFocus(Qt.TabFocusReason)
+                self.dashboard_scroll.ensureWidgetVisible(self.unblind_button)
+            self.status.showMessage(localized_label(self.language, "Blind review marked complete"))
         except Exception as exc:
             self._error(str(exc))
 
@@ -2238,7 +2549,9 @@ class LabDashboardWindow(QMainWindow):
             if answer != QMessageBox.Yes:
                 return
             privacy_acknowledged = True
-        path, _ = QFileDialog.getSaveFileName(self, "Export Review Bundle", "laserlab-review-bundle.zip", "ZIP (*.zip)")
+        path, _ = QFileDialog.getSaveFileName(
+            self, localized_label(self.language, "Export Review Bundle"), "laserlab-review-bundle.zip", "ZIP (*.zip)"
+        )
         if not path:
             return
         try:
@@ -2682,25 +2995,18 @@ class LabDashboardWindow(QMainWindow):
         self.source_path.clear()
         roles = {capture.get("label") for capture in manifest.get("captures", [])}
         if "laser" in roles and "matched_control" not in roles:
-            self.status.showMessage(
-                "Laser recording added. Now choose a matched comparison recording."
-            )
             comparison = self.label_combo.findData("matched_control")
             if comparison >= 0:
                 self.label_combo.setCurrentIndex(comparison)
-        elif "laser" in roles and "matched_control" in roles:
-            self.status.showMessage(
-                "Laser and matched comparison recordings added. Next: check Pair Quality and choose an Analysis Plan. One pair remains descriptive."
-            )
-        else:
-            self.status.showMessage("Recording added. Add the other recording to compare.")
+        if self._capture_guidance_text:
+            self.status.showMessage(self.capture_guidance.text())
 
     def _analysis_finished(self, run_record: dict[str, Any]) -> None:
         stats = run_record.get("aggregate_statistics", {})
         self.run_log.append(f"Run complete: {run_record.get('run_id')}")
         self.run_log.append("Review sealed. Inspect candidates before unblinding.")
         self.refresh_review(silent=True)
-        self.tabs.setCurrentIndex(2)
+        self._jump_to_tab(2)
         self.status.showMessage("Analysis complete / blinded review locked")
 
     def _unblind_finished(self, report: dict[str, Any]) -> None:
@@ -2708,7 +3014,7 @@ class LabDashboardWindow(QMainWindow):
         self._populate_report(report)
         if self.experiment_dir:
             self._populate_captures(app_api.create_experiment(self.experiment_dir))
-        self.tabs.setCurrentIndex(2)
+        self._jump_to_tab(2)
         self.run_log.append("Review unblinded. Matched-control statistics computed.")
         self.status.showMessage("Review unblinded")
 
@@ -2732,8 +3038,22 @@ class LabDashboardWindow(QMainWindow):
             LOGGER.warning("Could not refresh demo captures", exc_info=True)
         self.status.showMessage("Practice demo complete. Inspect the sample, or choose Try your own footage.")
 
+    def _render_capture_guidance(self) -> None:
+        self.capture_guidance.setText(localized_label(self.language, self._capture_guidance_text))
+        self.capture_guidance.setVisible(bool(self._capture_guidance_text))
+
     def _populate_captures(self, manifest: dict[str, Any]) -> None:
         captures = manifest.get("captures", [])
+        roles = {capture.get("label") for capture in captures}
+        if not captures or self.is_demo_experiment:
+            self._capture_guidance_text = ""
+        elif "laser" not in roles:
+            self._capture_guidance_text = "Recording ready. Add the laser recording to compare."
+        elif "matched_control" not in roles:
+            self._capture_guidance_text = "Laser recording ready. Next, add a matched comparison recording."
+        else:
+            self._capture_guidance_text = "Both recordings are ready. Next, check Pair Quality and choose an Analysis Plan. One pair remains descriptive."
+        self._render_capture_guidance()
         self.capture_table.setRowCount(len(captures))
         for row, capture in enumerate(captures):
             values = [
@@ -2746,6 +3066,11 @@ class LabDashboardWindow(QMainWindow):
             ]
             for column, value in enumerate(values):
                 self.capture_table.setItem(row, column, QTableWidgetItem(str(value)))
+
+    def _apply_review_captions(self) -> None:
+        first, second = self._review_captions
+        self.unblind_button.setText(localized_label(self.language, first))
+        self.complete_review_button.setText(localized_label(self.language, second))
 
     def _populate_report(self, report: dict[str, Any]) -> None:
         if "experiment_purpose" in report:
@@ -2763,15 +3088,19 @@ class LabDashboardWindow(QMainWindow):
         self._set_dynamic_property(self.review_state_label, "unblinded", "true" if unblinded else "false")
         review_complete = bool(report.get("review_session", {}).get("complete"))
         self.unblind_button.setEnabled(not unblinded and review_complete)
-        self.unblind_button.setText("Review unblinded" if unblinded else "Unblind and compare")
         self.complete_review_button.setEnabled(not unblinded and not review_complete)
-        self.complete_review_button.setText("Review complete" if review_complete else "Mark review complete")
+        self._review_captions = (
+            "Review unblinded" if unblinded else "Unblind and compare",
+            "Review complete" if review_complete else "Mark review complete",
+        )
+        self._apply_review_captions()
         self.tabs.setTabVisible(0, unblinded)
         self.tabs.setTabVisible(1, unblinded)
         self.include_media.setEnabled(unblinded)
         if not unblinded:
             self._clear_session_comparison("Session comparison is unavailable during the active sealed review.")
             self.pair_quality_details.setPlainText("Pair Quality source details are sealed during review.")
+            self._last_quality_lines = None
             self.quality_checklist.setPlainText("Source details remain sealed until explicit unblinding.")
             self.include_media.setChecked(False)
             self.tabs.setCurrentIndex(2)
@@ -2783,7 +3112,7 @@ class LabDashboardWindow(QMainWindow):
             label.setText("n/a" if value is None else str(value))
             if key == "evidence_ladder":
                 self._set_dynamic_property(label, "tone", evidence_tone(value))
-        self.badges_label.setText(badge_strip_html(report.get("badges", [])))
+        self.badges_label.setText(badge_strip_html(report.get("badges", []), appearance=self.appearance))
         interpretation = report.get("interpretation", {})
         self.interpretation_text.setPlainText(
             ("Practice demo only: these public clips are not matched controls.\n" if self.is_demo_experiment else "")
@@ -2947,6 +3276,7 @@ class LabDashboardWindow(QMainWindow):
             try:
                 manifest = app_api.create_experiment(self.experiment_dir)
                 if manifest.get("outputs", {}).get("review_state") == "blinded":
+                    self._last_quality_lines = None
                     self.quality_checklist.setPlainText("Source details remain sealed until explicit unblinding.")
                     return
                 captures = manifest.get("captures", [])
@@ -2983,7 +3313,11 @@ class LabDashboardWindow(QMainWindow):
             ("capture provenance complete", warning_count == 0),
             ("candidate FDR withheld for related frames/variants", True),
         ]
-        self.quality_checklist.setHtml(quality_checklist_html(lines) +
+        self._last_quality_lines = lines
+        self._render_quality_checklist()
+
+    def _render_quality_checklist(self) -> None:
+        self.quality_checklist.setHtml(quality_checklist_html(self._last_quality_lines or [], appearance=self.appearance) +
             "<p>Analysis may proceed as exploratory. Inferential comparisons require declared empirical matched captures "
             "and at least five independent exchangeable pairs. Repeated frames are not independent experiments.</p>")
 
@@ -3145,11 +3479,13 @@ class LabDashboardWindow(QMainWindow):
 
     def _error(self, message: str) -> None:
         LOGGER.warning("User-visible error: %s", message)
-        self.status.showMessage(message)
-        QMessageBox.warning(
-            self, "LaserLab", message + "\n\nTry Help > System Check or Export Support Bundle. "
-            "Review diagnostics before sharing; Help > Troubleshooting guide has recovery steps."
+        visible = localized_label(self.language, message)
+        guidance = localized_label(
+            self.language, "Try Help > System Check or Export Support Bundle. "
+            "Review diagnostics before sharing; Help > Troubleshooting guide has recovery steps.",
         )
+        self.status.showMessage(visible)
+        QMessageBox.warning(self, "LaserLab", f"{visible}\n\n{guidance}")
 
 
 def main(*, smoke: bool = False) -> int:
