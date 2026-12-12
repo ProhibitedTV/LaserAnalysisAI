@@ -104,6 +104,8 @@ The desktop workflow is deliberately narrow:
 
 The dark community-science theme is driven by one shared token module used by both the dashboard and HTML reports. Sealed review, exploratory/insufficient-sample states, warnings, null results, context-only data, and above-control candidates each have a stable status color; color is never the only status indicator.
 
+**Updates are optional.** Use **Help → Check for Updates** to ask GitHub for the latest stable LaserLab release. **Help → Check for Updates at Startup** is off by default and checks once per launch when enabled. These checks send no experiment data or credentials. LaserLab does not download or install updates automatically: when a newer stable release is available, you can open its GitHub release page and verify the ZIP as described above.
+
 Field support remains local-first. **Help > System Check** reports packaged-runtime, dependency, fixture, and optional OCR readiness. **Export Support Bundle** writes redacted diagnostics and a sanitized local log without experiment media, capture roles, or source paths. Recent experiment folders are remembered locally, and packaged builds resolve bundled fixtures independently of the directory used to launch the app.
 
 ![LaserLab run quality checklist](screenshots/release_run.png)

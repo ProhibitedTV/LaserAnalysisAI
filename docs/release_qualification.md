@@ -31,3 +31,13 @@ Each bundle records source commit/tree, version, channel, target and build envir
 5. Qualify the actual draft assets before promoting that draft. Publishing must retain the verified bytes; rebuilding after acceptance would require requalification. Nonfinal version tags are marked prerelease. Do not publish while required native UI/integration/CI checks remain unresolved.
 
 The workflow verifies archive checksums before draft creation. It cannot establish human comprehension, consent, optical validity, provider contribution authorization or interactive acceptance on unavailable platforms. Those remain explicit issue/field-review work, including #41, #44, #47 and #48.
+
+
+### Optional online desktop check
+
+For updates to the release checker, run the candidate's desktop executable with
+`--smoke-release-check` on a network that can reach GitHub. It uses the real
+**Help → Check for Updates** action with fresh in-memory preferences, checks
+the resulting dialog, and exits nonzero if the check fails. It never opens a
+browser or fetches an installer. This is a separate, opt-in online check;
+the standard release build and smoke tests still run without it.

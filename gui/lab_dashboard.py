@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from PyQt5.QtCore import QThread, Qt, QUrl, pyqtSignal
+from PyQt5.QtCore import QThread, QTimer, Qt, QUrl, pyqtSignal
 from PyQt5.QtGui import QCloseEvent, QDesktopServices, QFont, QFontDatabase, QPixmap
 from PyQt5.QtWidgets import (
     QAction,
@@ -67,11 +67,13 @@ from laserlab.diagnostics import (
 from laserlab.fixtures import list_fixtures
 from laserlab.manifest import latest_run_dir, load_manifest
 from laserlab.preferences import (load_preferences, remember_experiment, set_brand_font_variant as save_brand_font_variant,
-                                  set_last_source_directory, set_veilbreak_cache_enabled)
+                                  set_auto_update_checks, set_last_source_directory, set_veilbreak_cache_enabled)
+from laserlab.release_updates import StableRelease, RELEASES_PAGE
 from laserlab.runtime import default_experiments_dir
 from laserlab.theme import badge_strip_html, dashboard_stylesheet, evidence_tone, quality_checklist_html
 from .veilbreak_catalog import VeilbreakCatalogDialog
 from .research_exchange import ResearchExchangeDialog
+from .release_check import ReleaseCheck
 
 
 VEILBREAK_API_KEY_PAGE = "https://veilbreak.ai/api-access"
@@ -343,6 +345,12 @@ class LabDashboardWindow(QMainWindow):
         self.session_comparison: dict[str, Any] | None = None
         self.comparison_directories: list[Path] = []
         self.preferences = preferences if preferences is not None else load_preferences()
+        self.release_check = ReleaseCheck(self)
+        self.release_check.completed.connect(self._release_check_completed)
+        self._latest_release: StableRelease | None = None
+        self._startup_update_timer = QTimer(self)
+        self._startup_update_timer.setSingleShot(True)
+        self._startup_update_timer.timeout.connect(self._check_for_updates_at_startup)
         self.protocol_presets = app_api.list_protocol_presets()
         self.brand_font_variant = self.preferences.get("brand_font_variant", "classic")
         if self.brand_font_variant != "system" and self.brand_font_variant not in BRAND_FONT_VARIANTS:
@@ -353,6 +361,8 @@ class LabDashboardWindow(QMainWindow):
         self._apply_style()
         self._load_fixtures()
         self._protocol_changed()
+        if self.preferences.get("auto_update_checks") is True:
+            self._startup_update_timer.start(1500)
 
     def _build_ui(self) -> None:
         self.setWindowTitle("LaserLab Community Science")
@@ -425,6 +435,21 @@ class LabDashboardWindow(QMainWindow):
         open_logs = QAction("Open Log Folder", self)
         open_logs.triggered.connect(self.open_log_folder)
         help_menu.addAction(open_logs)
+        help_menu.addSeparator()
+        self.check_updates_action = QAction("Check for Updates…", self)
+        self.check_updates_action.setToolTip("Contact GitHub for public release metadata. No experiment data is sent.")
+        self.check_updates_action.triggered.connect(self.check_for_updates)
+        help_menu.addAction(self.check_updates_action)
+        self.auto_updates_action = QAction("Check for Updates at Startup", self)
+        self.auto_updates_action.setCheckable(True)
+        self.auto_updates_action.setChecked(self.preferences.get("auto_update_checks") is True)
+        self.auto_updates_action.setToolTip("Opt in to a GitHub release check next time LaserLab starts. Never installs updates.")
+        self.auto_updates_action.triggered.connect(self._set_auto_update_checks)
+        help_menu.addAction(self.auto_updates_action)
+        self.update_available_action = QAction("Update Available", self)
+        self.update_available_action.setVisible(False)
+        self.update_available_action.triggered.connect(self._show_available_update)
+        help_menu.addAction(self.update_available_action)
         help_menu.addSeparator()
         about = QAction("About LaserLab", self)
         about.triggered.connect(self.show_about)
@@ -1755,6 +1780,64 @@ class LabDashboardWindow(QMainWindow):
             self._error(str(exc))
             return False
 
+    def check_for_updates(self) -> None:
+        self._startup_update_timer.stop()
+        self.status.showMessage("Checking GitHub for LaserLab updates…", 5000)
+        self.release_check.start(manual=True)
+
+    def _check_for_updates_at_startup(self) -> None:
+        if self.auto_updates_action.isChecked():
+            self.release_check.start(manual=False)
+
+    def _set_auto_update_checks(self, enabled: bool) -> None:
+        try:
+            self.preferences = set_auto_update_checks(enabled)
+        except OSError:
+            self.auto_updates_action.setChecked(not enabled)
+            QMessageBox.warning(self, "LaserLab Updates", "Could not save your update-check preference.")
+            return
+        if not enabled:
+            self._startup_update_timer.stop()
+            if not self.release_check.manual:
+                self.release_check.cancel()
+
+    def _release_check_completed(self, release: StableRelease | None, manual: bool) -> None:
+        if release is not None:
+            self._latest_release = release if release.newer else None
+            self.update_available_action.setVisible(release.newer)
+            if release.newer:
+                self.update_available_action.setText(f"Update Available: {release.tag}…")
+        if not manual:
+            if release is not None and release.newer and not self._busy:
+                self.status.showMessage(f"LaserLab {release.tag} is available. See the Help menu.", 8000)
+            return
+        if release is None:
+            self._show_update_info(
+                "Could not check for updates. Try again later or open GitHub’s release page.",
+                RELEASES_PAGE,
+            )
+        elif release.newer:
+            self._show_available_update()
+        else:
+            QMessageBox.information(self, "LaserLab Updates", f"No newer stable release is available for v{__version__}.")
+
+    def _show_available_update(self) -> None:
+        release = self._latest_release
+        if release is not None:
+            self._show_update_info(
+                f"LaserLab {release.tag} is available. You’re running v{__version__}.",
+                release.notes_url,
+            )
+
+    def _show_update_info(self, text: str, url: str) -> None:
+        message = QMessageBox(QMessageBox.Information, "LaserLab Updates", text, QMessageBox.Close, self)
+        message.setTextFormat(Qt.PlainText)
+        open_notes = message.addButton("Open GitHub Releases", QMessageBox.ActionRole)
+        message.setDefaultButton(QMessageBox.Close)
+        message.exec_()
+        if message.clickedButton() is open_notes and not QDesktopServices.openUrl(QUrl(url)):
+            QMessageBox.warning(self, "LaserLab Updates", "Could not open your browser.")
+
     def open_support_page(self, url: str) -> None:
         if url not in {SUPPORT_PAGE, ISSUE_FORMS_PAGE}:
             return
@@ -2636,6 +2719,8 @@ class LabDashboardWindow(QMainWindow):
             event.ignore()
             self.status.showMessage("Wait for the current task to finish, then close LaserLab.")
             return
+        self._startup_update_timer.stop()
+        self.release_check.cancel()
         super().closeEvent(event)
 
     def _run_worker(self, label: str, task: Callable[[], Any], on_success: Callable[[Any], None]) -> None:
