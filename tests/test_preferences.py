@@ -64,7 +64,7 @@ class PreferencesTests(unittest.TestCase):
         on_disk = json.loads(self.preferences_file.read_text(encoding="utf-8"))
         self.assertEqual(
             set(on_disk),
-            {"schema_version", "recent_experiments", "last_source_directory", "veilbreak_cache_enabled", "brand_font_variant"},
+            {"schema_version", "recent_experiments", "last_source_directory", "veilbreak_cache_enabled", "brand_font_variant", "auto_update_checks"},
         )
         self.assertEqual(on_disk["schema_version"], SCHEMA_VERSION)
         self.assertEqual(on_disk["recent_experiments"], [str(experiment.resolve())])
@@ -97,6 +97,7 @@ class PreferencesTests(unittest.TestCase):
             "recent_experiments": [],
             "last_source_directory": None,
             "veilbreak_cache_enabled": False,
+            "auto_update_checks": False,
             "brand_font_variant": "classic",
         }
 

@@ -134,6 +134,15 @@ def set_veilbreak_cache_enabled(enabled: bool, path: str | os.PathLike[str] | No
     return save_preferences(data, path)
 
 
+def set_auto_update_checks(enabled: bool, path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
+    """Persist the explicit opt-in for checking public release metadata."""
+    if type(enabled) is not bool:
+        raise ValueError("The update check choice must be an explicit boolean.")
+    data = load_preferences(path)
+    data["auto_update_checks"] = enabled
+    return save_preferences(data, path)
+
+
 def set_brand_font_variant(variant: str, path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
     """Remember a display-only wordmark variant, without touching experiment data."""
     if variant != "system" and variant not in BRAND_FONT_VARIANTS:
@@ -153,6 +162,7 @@ def _default_preferences() -> dict[str, Any]:
         "recent_experiments": [],
         "last_source_directory": None,
         "veilbreak_cache_enabled": False,
+        "auto_update_checks": False,
         "brand_font_variant": "classic",
     }
 
@@ -176,6 +186,7 @@ def _normalize_preferences(data: Mapping[str, Any]) -> dict[str, Any]:
 
     normalized["last_source_directory"] = _directory_string(data.get("last_source_directory"))
     normalized["veilbreak_cache_enabled"] = data.get("veilbreak_cache_enabled") is True
+    normalized["auto_update_checks"] = data.get("auto_update_checks") is True
     variant = data.get("brand_font_variant")
     if isinstance(variant, str) and (variant == "system" or variant in BRAND_FONT_VARIANTS):
         normalized["brand_font_variant"] = variant
