@@ -17,6 +17,10 @@ from laserlab.runtime import default_experiments_dir, resource_path
 
 
 if __name__ == "__main__":
+    if "--smoke-release-check" in sys.argv:
+        from gui.release_smoke import smoke_release_check
+        smoke_release_check()
+        raise SystemExit(0)
     if "--smoke-demo" in sys.argv:
         from laserlab.demo_smoke import smoke_bundled_demo
         smoke_bundled_demo()
