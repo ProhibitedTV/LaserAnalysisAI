@@ -105,6 +105,7 @@ class FirstRunReferences(unittest.TestCase):
         QTimer.singleShot(0, confirm)
         w.review_reference.click()
         self.assertIn(str(w.experiment_dir), inspected[0][0])
+        self.assertIn("linked locally", w.status.currentMessage())
         self.assertIn(self.record["title"], inspected[0][0])
         self.assertTrue(inspected[0][1])
         self.assertFalse(w.reference_bar.isVisible())
@@ -117,6 +118,22 @@ class FirstRunReferences(unittest.TestCase):
         self.assertTrue(link["excluded_from_detector_scoring"])
         self.assertNotIn("private", str(link))
         self.assertNotIn("Public reference", (self.root / "prefs.json").read_text())
+
+    def test_selection_and_dismissal_clear_the_previous_status_in_each_preview(self):
+        w = self.window
+        for lang in ("en", "fr", "de", "pt", "es", "ar"):
+            with self.subTest(language=lang):
+                w._change_language(lang)
+                w.status.showMessage("Reading Veilbreak public protocols")
+                self.select()
+                message = w.status.currentMessage()
+                self.assertTrue(message)
+                self.assertNotIn("Reading", message)
+                self.assertIn(message, w.reference_notice.text())
+                w.dismiss_reference.click()
+                self.assertNotEqual(message, w.status.currentMessage())
+                self.assertFalse(w.reference_bar.isVisible())
+                self.assertIsNone(w._pending_reference)
 
     def test_expired_selection_refused_and_can_be_dismissed(self):
         start = datetime.now(timezone.utc) - timedelta(days=2)

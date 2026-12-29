@@ -48,6 +48,38 @@ class WorkerLifecycleTests(unittest.TestCase):
         self.assertTrue(self.window.close())
         self.assertFalse(self.window.isVisible())
 
+    def test_canceling_catalog_does_not_leave_a_network_request_in_progress(self):
+        view = {"records": [{"record_id": 7}], "cache_status": "disabled", "provenance": {
+            "origin": "live", "retrieved_at": "2026-11-01T01:00:00+00:00",
+            "expires_at": "2026-11-02T01:00:00+00:00"}}
+        seen = []
+        with patch("gui.lab_dashboard.refresh_catalog", return_value=view), patch.object(
+            self.window, "_choose_veilbreak_record",
+            side_effect=lambda *a, **kw: seen.append(self.window.status.currentMessage()),
+        ):
+            self.window.home_veilbreak_button.click()
+            self.assertIn("Reading", self.window.status.currentMessage())
+            self.wait_until(lambda: self.window.worker is None)
+        self.assertEqual(seen, ["Veilbreak catalog loaded."])
+        self.assertEqual(self.window.status.currentMessage(), seen[0])
+        self.assertIsNone(self.window._pending_reference)
+
+    def test_demo_explains_delay_and_clears_progress_before_callback(self):
+        def practice(*args, **kwargs):
+            self.release_task.wait(5)
+            return {}
+
+        with patch("gui.lab_dashboard.app_api.run_bundled_demo", side_effect=practice), patch.object(
+            self.window, "_demo_finished"
+        ):
+            self.window.home_demo_button.click()
+            self.assertIn("few minutes", self.window.status.currentMessage())
+            self.assertFalse(self.window.home_demo_button.isEnabled())
+            self.release_task.set()
+            self.wait_until(lambda: self.window.worker is None)
+        self.assertTrue(self.window.home_demo_button.isEnabled())
+        self.assertNotIn("minutes", self.window.status.currentMessage())
+
     def test_close_keeps_running_task_alive_until_result_is_delivered(self):
         started = threading.Event()
         delivered = Mock()
@@ -71,6 +103,7 @@ class WorkerLifecycleTests(unittest.TestCase):
         self.wait_until(lambda: self.window.worker is None)
         delivered.assert_called_once_with("saved result")
         self.assertFalse(self.window._busy)
+        self.assertNotIn("Wait for", self.window.status.currentMessage())
         self.assertTrue(self.window.close())
 
     def test_close_waits_for_queued_completion_after_thread_stops(self):

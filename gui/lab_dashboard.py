@@ -2419,7 +2419,8 @@ class LabDashboardWindow(QMainWindow):
         def task() -> dict[str, Any]:
             return app_api.run_bundled_demo(experiment_base, max_frames=max_frames, protocol=protocol)
 
-        self._run_worker("Running fixture demo", task, self._demo_finished)
+        self._run_worker(localized_label(self.language, "Running the demo. This may take a few minutes."),
+                         task, self._demo_finished)
 
     def refresh_review(self, silent: bool = False) -> None:
         if not self.experiment_dir:
@@ -2658,6 +2659,7 @@ class LabDashboardWindow(QMainWindow):
         if view["cache_status"] == "save_failed":
             note += " Saving the offline copy failed; these records are available in this live view only."
         self.community_data_status.setText(note)
+        self.status.showMessage(localized_label(self.language, "Veilbreak catalog loaded."))
         self._choose_veilbreak_record(kind, view["records"], source_note=note)
 
     def browse_veilbreak(self, kind: str) -> None:
@@ -2690,13 +2692,15 @@ class LabDashboardWindow(QMainWindow):
         if self.experiment_dir is None or self.is_demo_experiment or not self.tabs.isTabVisible(0):
             self._pending_reference = record
             self._render_pending_reference()
+            message = localized_label(self.language, "Selected for this session only.")
+            if not self.tabs.isTabVisible(0):
+                message += " " + localized_label(self.language, "Create or open a personal experiment to link it.")
+            self.status.showMessage(message)
             if self.tabs.isTabVisible(0):
                 self.tabs.setCurrentIndex(0)
                 self.setup_toggle.setChecked(True)
                 self.setup_steps.setCurrentIndex(0)
                 self._focus_tab_control(0)
-            else:
-                self.status.showMessage("Selection held in memory. Open an editable experiment to review the link.")
             return
         self._confirm_reference(record)
 
@@ -2710,14 +2714,16 @@ class LabDashboardWindow(QMainWindow):
         self.review_reference.setVisible(ready)
         instruction = ("Review the link before saving." if ready else
                        "Create or open a personal experiment to link it.")
+        session = localized_label(self.language, "Selected for this session only.")
         self.reference_notice.setText(
             f"Veilbreak {record['record_type']} #{record['record_id']} · {record['title']}\n"
-            f"Selected for this session only. {instruction}"
+            f"{session} {localized_label(self.language, instruction)}"
         )
 
     def _dismiss_pending_reference(self) -> None:
         self._pending_reference = None
         self._render_pending_reference()
+        self.status.showMessage(localized_label(self.language, "Selection dismissed."))
 
     def _review_pending_reference(self) -> None:
         if self._pending_reference is not None:
@@ -3033,6 +3039,8 @@ class LabDashboardWindow(QMainWindow):
         self.progress.setRange(0, 1)
         self.progress.setValue(1)
         self._set_busy(False)
+        # A callback may open a dialog, set a final message or start another task.
+        self.status.clearMessage()
         on_success(result)
 
     def _worker_failed(self, message: str) -> None:
