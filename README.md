@@ -62,7 +62,7 @@ then choose the desired references under **Appearance > OCR reference fonts…**
 The wordmark font menu does not enable comparisons, and optional English
 Tesseract remains separate. See the [specific-font field check](docs/field-test/font-subsets.md).
 
-## What's new in v0.10.0
+## What's new in v0.10.1
 
 - Start with a single demo button. Open **How it works** for a short guide,
   or focus a control and press **F1**. **Accessibility** offers larger text,

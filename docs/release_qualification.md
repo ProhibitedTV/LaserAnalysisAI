@@ -1,6 +1,6 @@
 # Native release qualification
 
-The source tree builds LaserLab `0.10.0`. Check [GitHub Releases](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest) for the current stable download. Track public version, qualification artifacts and outstanding native field checks on the [Wiki release-status page](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki/Release-Status).
+The source tree builds LaserLab `0.10.1`. Check [GitHub Releases](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest) for the current stable download. Track public version, qualification artifacts and outstanding native field checks on the [Wiki release-status page](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki/Release-Status).
 
 ## Producing candidates
 
