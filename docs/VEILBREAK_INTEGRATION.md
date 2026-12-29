@@ -2,12 +2,12 @@
 
 LaserLab is **not** a replacement for [Project Veilbreak](https://veilbreak.ai/). Veilbreak organizes the community's published protocols, experiments, and questionnaire data. LaserLab is a local desktop instrument for testing features in recorded optical footage against matched controls.
 
-## What works in development source
+## Browse and link a reference
 
 - In LaserLab's **Setup**, select **Explore Veilbreak protocols**; or under **Export > Show community data tools**, choose the public protocol or experiment catalog.
 - On request, LaserLab accesses Veilbreak's published, read-only MCP endpoint at `https://veilbreak.ai/api/mcp`. This catalog endpoint is documented as free and without an API key.
-- Search titles, equipment and tags locally, optionally filter by reported wavelength, and use **Previous / Next** to reach the complete downloaded catalog. These filters send no search terms to the provider. The MCP list tools currently take no search or pagination parameters; the separate REST API has different capabilities.
-- Choose **Use selected protocol as reference** (or experiment), create/open a local experiment, and confirm the local link. LaserLab stores the numeric Veilbreak record ID, selected reported optical metadata, and a reference to the public endpoint.
+- Search titles, equipment and tags locally. Enter `#7` for exactly ID 7. Select a row to preview the reported wavelength, power and distance in meters. Filter by reported wavelength and use **Previous / Next** to reach the complete downloaded catalog. These filters send no search terms to the provider. The MCP list tools currently take no search or pagination parameters; the separate REST API has different capabilities.
+- Choose **Use selected protocol as reference** (or experiment). With an editable personal experiment open, check the destination and choose **Link locally**. Otherwise LaserLab keeps one selection in memory. In **Setup**, create or open a personal experiment, then choose **Review link**. You can cancel, dismiss the selection or close the app without saving the link. A new selection replaces the pending choice when no editable project is open. Expired records require a manual refresh. LaserLab stores the numeric Veilbreak record ID, selected reported optical metadata, and a reference to the public endpoint.
 - The link is labeled `context_only` and **excluded from image-detector scoring**. It cannot change pre-specified experimental settings or override local capture metadata.
 - Linking the same Veilbreak record twice updates its reference rather than duplicating it.
 - No private footage, participant notes, review results, experiment paths, account credentials, or personally identifying data are sent to Veilbreak. There is no automatic background polling or data upload.
@@ -32,7 +32,7 @@ Veilbreak's REST API is read-only: it does not authorize publishing or updating 
 
 ## Live compatibility and limits
 
-On November 2, 2026, the opt-in live probe verified initialization using MCP `2025-03-26`, tool discovery, nine public protocols and 94 public experiments, an exact-ID lookup from each catalog, and missing-ID errors for both. All listed records mapped wavelength, power and distance fields. The advertised read-only tools are `get_protocols`, `get_protocol_by_id`, `get_experiments`, `get_experiment_by_id` and `get_schema`. These are point-in-time service checks, not native UI, volunteer or authorized contribution acceptance. No collaboration or compatibility guarantee from Veilbreak maintainers is implied.
+On December 29, 2026, the opt-in live probe verified initialization using MCP `2025-03-26`, tool discovery, 12 public protocols and 99 public experiments, an exact-ID lookup from each catalog, and missing-ID errors for both. All listed records mapped wavelength, power and distance fields. The advertised read-only tools are `get_protocols`, `get_protocol_by_id`, `get_experiments`, `get_experiment_by_id` and `get_schema`. These are point-in-time service checks, not native UI, volunteer or authorized contribution acceptance. No collaboration or compatibility guarantee from Veilbreak maintainers is implied.
 
 The live protocol schema nests optical values in `meta`. LaserLab reads only allow-listed fields from that object; authors, descriptions, questionnaire answers, substance/dose values and arbitrary links are excluded. The provider's `get_schema` describes wavelength in nanometers, power in milliwatts and **projection distance in feet**. The Veilbreak adapter converts that distance to meters and records the original source field in confidence metadata. An explicit `projection_distance_meters` takes precedence. Reported values remain community context, not measurements of the local setup. Existing saved references are not rewritten.
 
@@ -50,7 +50,7 @@ It sends only fixed public read requests and numeric public record IDs. Its JSON
 
 In the meantime, you can use **Import reference metadata** with a user-downloaded JSON or CSV file and still obtain normal local LaserLab analyses.
 
-The published MCP, API-access, data-use and terms pages were also reviewed on November 2. They describe read-only access and content-specific licensing/attribution requirements; they do not establish an external results-submission agreement. Per-record licensing stays unverified in LaserLab, and the coordination steps below remain open.
+The published MCP, API-access, data-use and terms pages were also reviewed on November 2, 2026. They describe read-only access and content-specific licensing/attribution requirements; they do not establish an external results-submission agreement. Per-record licensing stays unverified in LaserLab, and the coordination steps below remain open.
 
 ## Scientific boundaries
 

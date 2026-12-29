@@ -8,11 +8,12 @@ experiments. It helps investigate repeatable structure without assuming that a
 visual match is a message, a language, or evidence of an external source.
 
 [**Download the latest stable release**](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest) ·
+[First-time walkthrough](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki/First-User-Check) ·
 [Documentation and FAQ](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki) ·
 [Get help](SUPPORT.md) ·
 [Report a bug](https://github.com/ProhibitedTV/LaserAnalysisAI/issues/new/choose)
 
-![LaserLab dashboard](screenshots/release_gui_dashboard.png)
+![LaserLab start screen](screenshots/first-run.png)
 
 ## Download and start
 
@@ -34,7 +35,7 @@ app fails to open, see [Troubleshooting](https://github.com/ProhibitedTV/LaserAn
 before changing system security settings.
 
 **Use the version shown on the release page and in the executable.** The
-[v0.9.9 stable release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.9)
+[latest stable release](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest)
 contains four native ZIPs and a checksum for each. An Actions artifact or a
 source checkout is not a published release, even if it shows the same version
 number. Compare the executable's build identity in **Help > System Check** or
@@ -42,9 +43,10 @@ number. Compare the executable's build identity in **Help > System Check** or
 
 ## First experiment
 
-1. Open **Setup** and create an experiment. Start with the included Demo
-   rather than private recordings if you are exploring the software.
-2. Add your captures and matched controls, then choose an analysis plan.
+1. In **Setup**, choose **Run bundled demo**. Sample clips open in a separate
+   practice project. No account, recording or setup form is needed.
+2. For a personal project, choose **Analyze my footage**. Use **Show experiment
+   setup** to choose the folder, add matched controls and set an analysis plan.
 3. In **Run**, review quality checks and score the sealed samples.
 4. In **Review**, inspect regions, original/processed images and OCR attempts.
    Select an **OCR crop** attempt to see its saved input. Toggle **Original
@@ -60,25 +62,20 @@ then choose the desired references under **Appearance > OCR reference fonts…**
 The wordmark font menu does not enable comparisons, and optional English
 Tesseract remains separate. See the [specific-font field check](docs/field-test/font-subsets.md).
 
-## What's new in v0.9.9
+## What's new in v0.10.0
 
-- Select any subset of the seven reviewed fonts in the desktop picker or CLI.
-- Check local font readiness and record exact reference fingerprints and matcher
-  versions with comparison attempts.
-- After explicitly unblinding a run, compare descriptive font outcomes by source
-  class in **Review > Font comparison summary** or the HTML report.
-- Check the exact executable build identity in desktop System Check or CLI
-  diagnostics. Native checks exercise the font picker and all three font
-  comparison commands with synthetic controls.
-
-These changes do not establish recognition accuracy on recorded footage or resolve the
-reported installation behavior. See the [published release notes](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/tag/v0.9.9).
-
-**Documentation vs. app languages:** The getting-started and synthetic OCR guides
-are available in Spanish and Brazilian Portuguese. They retain the English labels
-shown in the stable app. The [desktop accessibility and language preview](https://github.com/ProhibitedTV/LaserAnalysisAI/pull/118)
-is still in development and is not part of v0.9.9. Translating the documentation
-or interface does not install OCR language models.
+- Start with a single demo button. Open **How it works** for a short guide,
+  or focus a control and press **F1**. **Accessibility** offers larger text,
+  four themes and [five language previews](docs/interface-languages.md).
+- **Explore Veilbreak protocols** searches the downloaded public catalog.
+  Enter a numeric ID with a leading `#` to find one record. Preview the reported
+  optical settings, open your project and confirm the destination before linking.
+  The link stays local. The bridge sends no results or recordings.
+- Recover from a wrong recording type or an unwritable log folder.
+  Linux source installs check that OpenCV loads before importing media.
+- Inspect the selected OCR crop and copy a path-free evidence note after
+  revealing sources. The seven reference fonts and optional English Tesseract
+  remain separate. Interface languages do not change OCR models.
 
 ## LaserLab Dashboard
 
@@ -96,7 +93,7 @@ Native release bundles contain:
 
 The desktop workflow is deliberately narrow:
 
-- `Setup`: follow Experiment → Add Capture → Analysis Plan → Demo. Wall-projection essentials stay visible; sampling, ROI, hardware detail, psychophysics, and subjective context remain collapsed until requested.
+- `Setup`: choose the demo or expand Experiment → Add Capture → Analysis Plan. Wall-projection essentials stay visible; sampling, ROI, hardware detail, psychophysics, and subjective context remain collapsed until requested.
 - `Run`: check protocol quality, estimate work, set the blind seed, and score sealed samples.
 - `Review`: filter blind IDs, toggle scored ROI overlays, inspect original/processed/crop views and normalized OCR attempts, and save source-safe notes without attribution.
 - `Compare`: unlock matched-control and detector-family statistics only after explicit unblind.

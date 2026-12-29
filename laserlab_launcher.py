@@ -17,6 +17,11 @@ from laserlab.runtime import default_experiments_dir, resource_path
 
 
 if __name__ == "__main__":
+    if "--smoke-first-run" in sys.argv:
+        from gui.first_run_smoke import smoke_first_run
+        smoke_first_run()
+        print("LaserLab desktop guide, practice review and canceled reveal OK")
+        raise SystemExit(0)
     if "--smoke-demo" in sys.argv:
         from laserlab.demo_smoke import smoke_bundled_demo
         smoke_bundled_demo()

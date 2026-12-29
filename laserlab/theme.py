@@ -32,6 +32,56 @@ COLORS = {
 }
 
 
+APPEARANCE_LABELS = {
+    "dark": "LaserLab dark",
+    "light": "Light",
+    "high_contrast": "High contrast",
+    "blue_orange": "Blue / orange",
+}
+TEXT_SCALES = (100, 125, 150)
+
+
+def normalize_appearance(value: object) -> str:
+    return value if isinstance(value, str) and value in APPEARANCE_LABELS else "dark"
+
+
+def normalize_text_scale(value: object) -> int:
+    return value if type(value) is int and value in TEXT_SCALES else 100
+
+
+def appearance_colors(appearance: str = "dark") -> dict[str, str]:
+    selected = normalize_appearance(appearance)
+    if selected == "light":
+        return {**COLORS, "canvas": "#ffffff", "surface": "#f4f7fa", "panel": "#edf2f6",
+                "panel_raised": "#e5edf3", "field": "#ffffff", "preview": "#f4f7fa",
+                "border": "#66798a", "border_active": "#b2d0e5", "text": "#142638",
+                "text_soft": "#293e52", "muted": "#405466", "disabled": "#576879",
+                "cyan": "#00557d", "mint": "#005942", "magenta": "#782959", "pink": "#8e215e",
+                "violet": "#49388d", "amber": "#714900", "danger": "#86244b"}
+    if selected == "high_contrast":
+        return {**COLORS, "canvas": "#000000", "surface": "#080808", "panel": "#101010",
+                "panel_raised": "#181818", "field": "#000000", "preview": "#000000",
+                "border": "#ffffff", "border_active": "#314354", "text": "#ffffff",
+                "text_soft": "#ffffff", "muted": "#ededed", "disabled": "#b2b2b2",
+                "cyan": "#73ddff", "mint": "#ffffff", "magenta": "#ffe278", "pink": "#ffb5eb",
+                "violet": "#b9c8ff", "amber": "#ffe278", "danger": "#ffb5eb"}
+    if selected == "blue_orange":
+        return {**COLORS, "canvas": "#0b1523", "surface": "#111d2d", "panel": "#162538",
+                "panel_raised": "#1b2d44", "field": "#0c1726", "preview": "#08121d",
+                "border": "#69849a", "border_active": "#35546f", "text": "#f5f8ff",
+                "text_soft": "#e6edf7", "muted": "#b8c8db", "disabled": "#94a9c2",
+                "cyan": "#9dd7ff", "mint": "#80d9ff", "magenta": "#ffd2a0", "pink": "#ffb66e",
+                "violet": "#c8d1ff", "amber": "#ffcf96", "danger": "#ffd0a1"}
+    return COLORS.copy()
+
+
+def _tone_colors(colors: dict[str, str]) -> dict[str, str]:
+    return {key: colors[token] for key, token in (
+        ("neutral", "cyan"), ("positive", "mint"), ("warning", "amber"),
+        ("sealed", "magenta"), ("candidate", "pink"), ("context", "violet"),
+    )}
+
+
 EVIDENCE_TONES = {
     "not tested": "warning",
     "insufficient independent samples": "warning",
@@ -77,24 +127,27 @@ def badge_class(label: object) -> str:
     return f"badge badge--{badge_tone(label)}"
 
 
-def badge_strip_html(labels: Iterable[object]) -> str:
+def badge_strip_html(labels: Iterable[object], *, appearance: str = "dark") -> str:
+    colors = appearance_colors(appearance)
+    tones = _tone_colors(colors)
     badges = []
     for label in labels:
         text = html.escape(str(label))
         tone = badge_tone(label)
-        color = TONE_COLORS[tone]
+        color = tones[tone]
         badges.append(
             f'<span style="color:{color}; border:1px solid {color}; border-radius:3px; '
             f'padding:3px 7px; margin-right:5px; font-weight:600;">&#91;{text}&#93;</span>'
         )
-    return "&nbsp;&nbsp;".join(badges) or f'<span style="color:{COLORS["muted"]};">No status badges</span>'
+    return "&nbsp;&nbsp;".join(badges) or f'<span style="color:{colors["muted"]};">No status badges</span>'
 
 
-def quality_checklist_html(items: Iterable[tuple[str, bool]]) -> str:
+def quality_checklist_html(items: Iterable[tuple[str, bool]], *, appearance: str = "dark") -> str:
+    tones = _tone_colors(appearance_colors(appearance))
     rows = []
     for label, passed in items:
         tone = "positive" if passed else "warning"
-        color = TONE_COLORS[tone]
+        color = tones[tone]
         status = "OK" if passed else "TODO"
         rows.append(
             f'<div style="margin:3px 0;"><span style="color:{color}; font-weight:700;">'
@@ -103,13 +156,18 @@ def quality_checklist_html(items: Iterable[tuple[str, bool]]) -> str:
     return "".join(rows)
 
 
-def dashboard_stylesheet(brand_font_family: str | None = None) -> str:
-    c = COLORS
-    tones = TONE_COLORS
+def dashboard_stylesheet(
+    brand_font_family: str | None = None, *, appearance: str = "dark", text_scale: int = 100,
+) -> str:
+    c = appearance_colors(appearance)
+    tones = _tone_colors(c)
+    scale = normalize_text_scale(text_scale)
+    px = lambda size: round(size * scale / 100)
     # Never interpolate arbitrary font names into Qt stylesheets.
     wordmark_family = f'"{brand_font_family}"' if brand_font_family in ALLOWED_BRAND_FAMILIES else '"Segoe UI"'
     return f"""
-        QMainWindow, QWidget {{ background: {c['canvas']}; color: {c['text']}; font-family: "Segoe UI"; font-size: 12px; }}
+        QMainWindow, QWidget {{ background: {c['canvas']}; color: {c['text']}; font-family: "Segoe UI"; font-size: {px(12)}px; }}
+        QToolTip {{ background: {c['field']}; color: {c['text']}; border: 1px solid {c['cyan']}; font-size: {px(12)}px; }}
         QMenuBar, QMenu, QStatusBar {{ background: {c['field']}; color: {c['text_soft']}; }}
         QTabWidget::pane {{ border: 1px solid {c['border']}; top: -1px; }}
         QTabBar::tab {{ background: {c['surface']}; color: {c['muted']}; border: 1px solid {c['border']}; padding: 9px 18px; }}
@@ -123,22 +181,24 @@ def dashboard_stylesheet(brand_font_family: str | None = None) -> str:
         QComboBox QAbstractItemView {{ background: {c['panel']}; color: {c['text']}; selection-background-color: {c['border_active']}; }}
         QCheckBox {{ color: {c['text_soft']}; spacing: 7px; }}
         QPushButton {{ background: {c['panel_raised']}; color: {c['text']}; border: 1px solid {c['border_active']}; padding: 8px 13px; min-height: 16px; }}
+        QPushButton:focus, QTabBar::tab:focus {{ border: 2px solid {c['cyan']}; }}
+        QPushButton#primaryButton:focus {{ border: 2px solid {c['text']}; }}
         QPushButton:hover {{ border-color: {c['cyan']}; color: {c['mint']}; background: {c['panel']}; }}
         QPushButton:pressed {{ background: {c['border_active']}; }}
         QPushButton:disabled {{ color: {c['disabled']}; border-color: {c['border']}; background: {c['surface']}; }}
         QPushButton#primaryButton {{ color: {c['canvas']}; background: {c['cyan']}; border-color: {c['cyan']}; font-weight: 700; }}
         QPushButton#primaryButton:hover {{ background: {c['mint']}; border-color: {c['mint']}; }}
-        QPushButton#dangerButton {{ border-color: #9f396f; color: {c['magenta']}; }}
-        QPushButton#dangerButton:hover {{ border-color: {c['pink']}; background: #291324; }}
-        QPushButton#dangerButton:disabled {{ color: #5b4050; border-color: #382333; background: {c['surface']}; }}
+        QPushButton#dangerButton {{ border-color: {c['danger']}; color: {c['magenta']}; }}
+        QPushButton#dangerButton:hover {{ border-color: {c['pink']}; background: {c['panel']}; }}
+        QPushButton#dangerButton:disabled {{ color: {c['disabled']}; border-color: {c['border']}; background: {c['surface']}; }}
         QHeaderView::section {{ background: {c['panel_raised']}; color: {c['muted']}; padding: 6px; border: 0; border-right: 1px solid {c['border']}; }}
         QTableWidget::item:selected {{ background: {c['border_active']}; color: {c['text']}; }}
         QProgressBar {{ border: 1px solid {c['border']}; background: {c['surface']}; text-align: center; color: {c['text']}; }}
         QProgressBar::chunk {{ background: {c['cyan']}; }}
-        QLabel#title {{ font-size: 24px; font-weight: 700; color: {c['mint']}; }}
-        QLabel#brandWordmark {{ font-family: {wordmark_family}; font-size: 36px; font-weight: normal; color: {c['mint']}; }}
-        QLabel#subtitle {{ font-size: 14px; color: {c['muted']}; }}
-        QLabel#metricValue {{ font-size: 18px; font-weight: 700; color: {c['cyan']}; }}
+        QLabel#title {{ font-size: {px(24)}px; font-weight: 700; color: {c['mint']}; }}
+        QLabel#brandWordmark {{ font-family: {wordmark_family}; font-size: {px(36)}px; font-weight: normal; color: {c['mint']}; }}
+        QLabel#subtitle {{ font-size: {px(14)}px; color: {c['muted']}; }}
+        QLabel#metricValue {{ font-size: {px(18)}px; font-weight: 700; color: {c['cyan']}; }}
         QLabel#metricValue[tone="positive"] {{ color: {tones['positive']}; }}
         QLabel#metricValue[tone="warning"] {{ color: {tones['warning']}; }}
         QLabel#metricValue[tone="sealed"] {{ color: {tones['sealed']}; }}

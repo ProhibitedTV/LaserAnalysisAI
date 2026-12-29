@@ -628,7 +628,7 @@ class LaserLabGuiTests(unittest.TestCase):
             self.assertEqual(window.home_demo_button.text(), "Run bundled demo")
             self.assertEqual(window.home_analyze_button.text(), "Analyze my footage")
             self.assertEqual(window.home_open_button.text(), "Open existing experiment")
-            self.assertEqual(window.home_analyze_button.objectName(), "primaryButton")
+            self.assertEqual(window.home_demo_button.objectName(), "primaryButton")
             self.assertEqual(window.system_check_button.text(), "System Check")
             self.assertEqual(window.support_bundle_button.text(), "Export Support Bundle")
             self.assertEqual(window.system_check_action.text(), "System Check")

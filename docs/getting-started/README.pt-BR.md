@@ -25,9 +25,9 @@ O LaserLab analisa imagens e gravações no seu próprio computador. Ele compara
 
 ## Rodar a primeira análise
 
-Este guia traduz a documentação, não o aplicativo nem os mecanismos de OCR. Os rótulos em negrito foram mantidos em inglês para você encontrá-los na versão estável.
+Em **Accessibility > Language**, experimente a prévia em português. As configurações de OCR permanecem iguais.
 
-1. Abra **Setup** (configuração) e crie um experimento. Selecione **Run bundled demo** para testar o fluxo sem usar suas próprias gravações.
+1. Selecione **Setup > Run bundled demo**. O aplicativo cria um projeto de treino separado. Use **Show experiment setup** para escolher a pasta e configurar as gravações.
 2. Para um experimento próprio, adicione em **Setup** as gravações existentes e seus controles equivalentes. Depois, escolha um **Analysis Plan** (plano de análise). Use pares de gravações independentes nas comparações: mais quadros de uma mesma gravação não contam como amostras independentes.
 3. Em **Run** (execução), verifique a qualidade do protocolo e analise as amostras sem revelar sua origem. Em **Review** (revisão), examine as regiões destacadas, as imagens originais e processadas e as tentativas de OCR antes de revelar quais gravações eram controles.
 4. Ao terminar a revisão e estar pronto para revelar o papel de cada gravação, selecione **Unblind and compare**. Use **Compare** para consultar as estatísticas dos controles e **Export** para salvar relatórios. Revise os arquivos exportados antes de compartilhar, sobretudo depois de revelar a origem das amostras: eles podem identificar as fontes e incluir gravações originais.

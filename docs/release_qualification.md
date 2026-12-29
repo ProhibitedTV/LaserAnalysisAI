@@ -1,10 +1,10 @@
 # Native release qualification
 
-The source tree builds LaserLab `0.9.8` candidates. The currently published native release is `v0.9.7`; 0.9.8 has not been released. Track public version, qualification artifacts and outstanding native field checks on the [Wiki release-status page](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki/Release-Status).
+The source tree builds LaserLab `0.10.0`. Check [GitHub Releases](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest) for the current stable download. Track public version, qualification artifacts and outstanding native field checks on the [Wiki release-status page](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki/Release-Status).
 
 ## Producing candidates
 
-Run the Cross-platform Release workflow manually on the reviewed commit. The reusable Python 3.10/3.11 CI workflow must pass before the four native builds start. A manual run uploads Actions artifacts and does not publish a GitHub release.
+Run the Cross-platform Release workflow manually on the reviewed commit. The reusable Python 3.10/3.11 CI workflow must pass before the four native builds start. Leave **publish** disabled. Branch builds upload candidates. A tag build stages a draft.
 
 For a local host build, install the declared build dependencies in a development environment, then run:
 
@@ -18,7 +18,7 @@ Embedded and external sample resources use the same allow-list: declared redistr
 
 For a quick dependency diagnosis, run **Fixture Codec Compatibility** with an exact four-part wheel version. It decodes a frame from every redistributable fixture on the four native hosts and reports the selected video backend. The release workflow also accepts an optional `probe-opencv` input for this decode-only check; leaving it blank retains the full source/build gates. Codec probes produce no native archive or release and do not replace full demo, package or native UI qualification.
 
-Linux uses the headless OpenCV wheel for image and video processing and PyQt for the desktop. Use a fresh Python environment when migrating from the standard OpenCV wheel, since both wheels provide the same `cv2` module. The release workflow extracts the Linux ZIP and checks for a dashboard window on a virtual X11 display with the Ubuntu runtime libraries installed. Interactive walkthroughs still use the native field checklist.
+Linux uses the headless OpenCV wheel for image and video processing and PyQt for the desktop. Use a fresh Python environment when migrating from the standard OpenCV wheel, since both wheels provide the same `cv2` module. The release workflow extracts the Linux ZIP and checks for a dashboard window on a virtual X11 display with the Ubuntu runtime libraries installed. The packaged `--smoke-first-run` check drives the guide, one-frame practice run, sealed candidate review, review completion and canceled reveal in Qt. The Linux build also checks startup with an unusable log directory. Interactive walkthroughs still use the native field checklist.
 
 Each bundle records source commit/tree, version, channel, target and build environment in `BUILD-INFO.json`. `SHA256SUMS` covers the bundle files; the separate `.zip.sha256` identifies the complete archive. These identify the produced artifacts, not bit-for-bit reproducibility across machines or native usability.
 
@@ -30,4 +30,4 @@ Each bundle records source commit/tree, version, channel, target and build envir
 4. Prepare the intended version in both `laserlab/__init__.py` and `pyproject.toml` through the normal reviewed process. A tag must exactly match that version and point to the checkout being built. Tag builds retain the ordinary version/target archive name and stage a draft release after automated checks.
 5. Qualify the actual draft assets before promoting that draft. Publishing must retain the verified bytes; rebuilding after acceptance would require requalification. Nonfinal version tags are marked prerelease. Do not publish while required native UI/integration/CI checks remain unresolved.
 
-The workflow verifies archive checksums before draft creation. It cannot establish human comprehension, consent, optical validity, provider contribution authorization or interactive acceptance on unavailable platforms. Those remain explicit issue/field-review work, including #41, #44, #47 and #48.
+The workflow verifies archive checksums before draft creation. It cannot establish human comprehension, consent, optical validity, provider contribution authorization or interactive acceptance on unavailable platforms. Those remain explicit issue/field-review work, including #41 and #48.

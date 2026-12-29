@@ -81,36 +81,45 @@ def configure_logging(
     """Configure LaserLab's rotating, path-redacting application log."""
 
     path = Path(log_path) if log_path is not None else get_log_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
     logger = logging.getLogger(_LOGGER_NAME)
     logger.setLevel(level)
     logger.propagate = False
 
-    resolved = str(path.resolve())
-    managed_handler: RotatingFileHandler | None = None
-    for handler in list(logger.handlers):
-        if not getattr(handler, "_laserlab_managed", False):
-            continue
-        if getattr(handler, "baseFilename", None) == resolved:
-            managed_handler = handler
-        else:
-            logger.removeHandler(handler)
-            handler.close()
+    managed = [item for item in logger.handlers if getattr(item, "_laserlab_managed", False)]
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        resolved = str(path.resolve())
+        selected = next((item for item in managed if getattr(item, "baseFilename", None) == resolved), None)
+        if selected is None:
+            selected = RotatingFileHandler(
+                path,
+                maxBytes=max(1, int(max_bytes)),
+                backupCount=max(0, int(backup_count)),
+                encoding="utf-8",
+            )
+        file_unavailable = False
+    except (OSError, RuntimeError):
+        # Logging is optional. Filesystem failures must not prevent startup,
+        # and neither the warning nor the console should leak local paths.
+        selected = next((item for item in managed if getattr(item, "_laserlab_fallback", False)), None)
+        file_unavailable = selected is None
+        if selected is None:
+            selected = logging.StreamHandler(sys.stderr) if sys.stderr is not None else logging.NullHandler()
+            selected._laserlab_fallback = True  # type: ignore[attr-defined]
 
-    if managed_handler is None:
-        managed_handler = RotatingFileHandler(
-            path,
-            maxBytes=max(1, int(max_bytes)),
-            backupCount=max(0, int(backup_count)),
-            encoding="utf-8",
-        )
-        managed_handler._laserlab_managed = True  # type: ignore[attr-defined]
-        logger.addHandler(managed_handler)
-
-    managed_handler.setLevel(level)
-    managed_handler.setFormatter(
+    for item in managed:
+        if item is not selected:
+            logger.removeHandler(item)
+            item.close()
+    selected._laserlab_managed = True  # type: ignore[attr-defined]
+    if selected not in logger.handlers:
+        logger.addHandler(selected)
+    selected.setLevel(level)
+    selected.setFormatter(
         _RedactingFormatter("%(asctime)sZ %(levelname)s %(name)s: %(message)s", "%Y-%m-%dT%H:%M:%S")
     )
+    if file_unavailable:
+        logger.warning("The application log is not writable. LaserLab will continue without a saved log.")
     if install_hook:
         install_exception_hook(logger)
     return logger
