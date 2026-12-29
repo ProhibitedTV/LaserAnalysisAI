@@ -508,6 +508,29 @@ def _assert_packaged_build_identity(
         raise RuntimeError(f"Packaged {product} diagnostics omitted or misreported the embedded build identity")
 
 
+def _smoke_linux_gui_without_log(gui_executable: Path, cwd: Path) -> None:
+    """Qualify the packaged startup path when the normal log cannot open."""
+
+    state_home = cwd / "laserlab-smoke-state"
+    log_dir = state_home / "laserlab" / "logs"
+    log_dir.parent.mkdir(parents=True)
+    # A file in place of the directory is an unwritable path even as root.
+    log_dir.touch()
+    env = os.environ.copy()
+    env["XDG_STATE_HOME"] = str(state_home)
+    result = subprocess.run(
+        [str(gui_executable), "--smoke"], cwd=cwd, env=env,
+        check=False, timeout=60, capture_output=True, text=True,
+    )
+    if result.returncode != 0 or "LaserLab GUI smoke OK" not in result.stdout:
+        raise RuntimeError(f"Packaged Linux GUI failed to launch without a saved log (exit {result.returncode})")
+    if "LaserLab will continue without a saved log." not in result.stderr:
+        raise RuntimeError("Packaged Linux GUI did not report the diagnostic log fallback")
+    if str(state_home) in result.stdout or str(state_home) in result.stderr:
+        raise RuntimeError("Packaged Linux GUI exposed the unusable state path")
+    print("LaserLab packaged Linux GUI rendered without a writable diagnostic log")
+
+
 def _smoke(
     gui_product: Path, cli_product: Path, *, fonts_included: bool = False,
     build_identity: dict[str, object] | None = None,
@@ -518,6 +541,8 @@ def _smoke(
     with tempfile.TemporaryDirectory(prefix="laserlab-release-smoke-") as temporary:
         unrelated_cwd = Path(temporary)
         subprocess.run([str(gui_executable), "--smoke"], cwd=unrelated_cwd, check=True, timeout=60)
+        if sys.platform.startswith("linux"):
+            _smoke_linux_gui_without_log(gui_executable, unrelated_cwd)
         subprocess.run([str(gui_executable), "--smoke-resources"], cwd=unrelated_cwd, check=True, timeout=60)
         subprocess.run([str(gui_executable), "--smoke-demo"], cwd=unrelated_cwd, check=True, timeout=120)
         subprocess.run([str(cli_product), "--help"], cwd=unrelated_cwd, check=True, timeout=60)
