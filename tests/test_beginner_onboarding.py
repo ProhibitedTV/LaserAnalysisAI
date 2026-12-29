@@ -5,12 +5,15 @@ import os
 from copy import deepcopy
 import tempfile
 import unittest
+from time import monotonic
 from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox
+from PyQt5.QtCore import Qt
+from PyQt5.QtTest import QTest
+from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QScrollArea
 
 from gui.lab_dashboard import LabDashboardWindow
 from laserlab import app_api
@@ -93,6 +96,21 @@ class BeginnerOnboardingTests(unittest.TestCase):
         self.assertEqual(self.window.label_combo.currentData(), "matched_control")
         self.assertIn("matched comparison", self.window.status.currentMessage().lower())
 
+    def test_capture_next_step_is_localized_and_does_not_follow_another_workspace(self) -> None:
+        self.window._change_language("es")
+        with patch.object(self.window, "update_estimate"):
+            self.window._capture_added({"captures": [{"label": "laser"}]})
+        self.assertIn("grabación de comparación", self.window.capture_guidance.text())
+        self.assertEqual(self.window.status.currentMessage(), self.window.capture_guidance.text())
+        self.assertTrue(self.window.capture_guidance.wordWrap())
+        self.assertEqual(self.window.label_combo.currentData(), "matched_control")
+        self.window._change_language("ar")
+        self.assertIn("تسجيلًا للمقارنة", self.window.capture_guidance.text())
+        self.window.experiment_path.setText(str(self.root / "empty-experiment"))
+        self.assertTrue(self.window.open_experiment())
+        self.assertTrue(self.window.capture_guidance.isHidden())
+        self.assertFalse(self.window.capture_guidance.text())
+
     def test_demo_and_own_experiment_use_distinct_folders(self) -> None:
         own = Path(self.window.experiment_path.text())
         demo = Path(self.window.demo_experiment_path.text())
@@ -116,6 +134,178 @@ class BeginnerOnboardingTests(unittest.TestCase):
         self.assertEqual(add.call_args.kwargs["label"], "matched_control")
         self.assertEqual(self.window.source_path.text(), str(video))
         self.assertEqual(self.window.label_combo.currentData(), "matched_control")
+
+    def test_add_capture_worker_uses_submission_settings_not_live_widgets(self) -> None:
+        source = self.root / "synthetic-recording.mp4"
+        self.window.source_path.setText(str(source))
+        self.window.label_combo.setCurrentIndex(self.window.label_combo.findData("matched_control"))
+        self.window.frame_interval.setValue(17)
+        with patch("gui.lab_dashboard.app_api.add_capture") as add, patch.object(
+            self.window, "_run_worker"
+        ) as worker:
+            self.window.add_capture()
+            self.window.label_combo.setCurrentIndex(self.window.label_combo.findData("laser"))
+            self.window.frame_interval.setValue(31)
+            worker.call_args.args[1]()
+        self.assertEqual(add.call_args.kwargs["source"], source)
+        self.assertEqual(add.call_args.kwargs["label"], "matched_control")
+        self.assertEqual(add.call_args.kwargs["frame_interval"], 17)
+
+    def test_add_capture_fields_have_labels_and_can_be_focused_by_keyboard(self) -> None:
+        self.window.show()
+        self.window.setup_steps.setCurrentIndex(1)
+        QTest.qWait(20)
+        for caption, field, shortcut in (
+            ("Video or image folder", self.window.source_path, Qt.Key_V),
+            ("Recording type", self.window.kind_combo, Qt.Key_T),
+            ("What is this recording?", self.window.label_combo, Qt.Key_R),
+        ):
+            with self.subTest(caption=caption):
+                self.assertTrue(any(label.buddy() is field for label in self.window.findChildren(QLabel)))
+                self.window.add_capture_button.setFocus()
+                QTest.keyClick(self.window, shortcut, Qt.AltModifier)
+                self.assertTrue(field.hasFocus())
+
+    def test_project_and_capture_fact_fields_have_associated_labels(self) -> None:
+        for caption, field in (
+            ("Directory", self.window.experiment_path),
+            ("Footage type", self.window.footage_class_combo),
+            ("Laser pattern", self.window.laser_pattern_combo),
+            ("Wavelength", self.window.wavelength_nm),
+            ("Projection surface", self.window.surface_combo),
+        ):
+            with self.subTest(caption=caption):
+                labels = self.window.findChildren(QLabel)
+                self.assertTrue(any(label.text() == caption and label.buddy() is field for label in labels))
+
+    def test_capture_form_uses_vertical_scrolling_at_large_text(self) -> None:
+        self.window.show()
+        self.window.resize(760, 520)
+        self.window.setup_steps.setCurrentIndex(1)
+        capture_scroll = self.window.setup_steps.currentWidget().findChild(QScrollArea)
+        for language in ("en", "es", "ar"):
+            with self.subTest(language=language):
+                self.window._change_language(language)
+                self.window._change_accessibility(appearance="high_contrast", text_scale=150)
+                for advanced in (False, True):
+                    self.window.capture_advanced_button.setChecked(advanced)
+                    QTest.qWait(30)
+                    self.assertEqual(capture_scroll.horizontalScrollBar().maximum(), 0)
+                    self.assertGreater(capture_scroll.verticalScrollBar().maximum(), 0)
+
+    def test_real_add_capture_recovers_after_a_missing_image_folder(self) -> None:
+        self.window.kind_combo.setCurrentText("image-set")
+        self.window.label_combo.setCurrentIndex(self.window.label_combo.findData("laser"))
+        missing = self.root / "missing"
+        images = self.root / "synthetic"
+        images.mkdir()
+        fixture = Path(__file__).resolve().parents[1] / "docs" / "field-test" / "geometric.png"
+        (images / "probe.png").write_bytes(fixture.read_bytes())
+
+        def add(source: Path) -> None:
+            self.window.source_path.setText(str(source))
+            self.window.add_capture()
+            deadline = monotonic() + 15
+            while self.window.worker is not None and monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertIsNone(self.window.worker)
+
+        with patch.object(self.window, "_error") as error:
+            add(missing)
+            self.assertFalse(load_manifest(self.window.experiment_dir)["captures"])
+            self.assertEqual(self.window.source_path.text(), str(missing))
+            error.assert_called_once()
+            add(images)
+        captures = load_manifest(self.window.experiment_dir)["captures"]
+        self.assertEqual([capture["label"] for capture in captures], ["laser"])
+        error.assert_called_once()
+        self.assertIn("matched comparison", self.window.status.currentMessage().lower())
+
+    def test_add_capture_wrong_source_kind_stops_before_decoding_and_accepts_a_single_image(self):
+        window = self.window
+        self.assertTrue(window.open_experiment())
+        experiment = window.experiment_dir
+        manifest_before = (experiment / "manifest.json").read_bytes()
+        folder = self.root / "FIXTURE_PRIVATE_IMAGES"
+        folder.mkdir()
+        image = folder / "single.PNG"
+        fixture = Path(__file__).resolve().parents[1] / "docs" / "field-test" / "geometric.png"
+        image.write_bytes(fixture.read_bytes())
+        video = self.root / "FIXTURE_PRIVATE_VIDEO.mp4"
+        video.write_bytes(b"synthetic fixture; deliberately not a real clip")
+
+        def add(kind, source):
+            window.kind_combo.setCurrentIndex(window.kind_combo.findData(kind))
+            window.source_path.setText(str(source))
+            window.add_capture()
+            deadline = monotonic() + 15
+            while window.worker is not None and monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertIsNone(window.worker)
+
+        with patch.object(window, "_error") as error, patch(
+            "gui.lab_dashboard._opencv_import_record", side_effect=AssertionError("Do not load decoder")
+        ) as probe:
+            for kind, source, expected in (
+                ("video", folder, "You chose a folder."),
+                ("image-set", video, "For a video file"),
+            ):
+                with self.subTest(kind=kind):
+                    add(kind, source)
+                    message = error.call_args.args[0]
+                    self.assertIn(expected, message)
+                    self.assertNotIn("FIXTURE_PRIVATE", message)
+                    self.assertEqual(window.source_path.text(), str(source))
+                    self.assertEqual((experiment / "manifest.json").read_bytes(), manifest_before)
+            probe.assert_not_called()
+        add("image-set", image)
+        self.assertEqual(len(load_manifest(experiment)["captures"]), 1)
+
+    def test_add_capture_stops_before_import_when_native_runtime_probe_fails(self) -> None:
+        images = self.root / "synthetic"
+        images.mkdir()
+        fixture = Path(__file__).resolve().parents[1] / "docs" / "field-test" / "geometric.png"
+        (images / "probe.png").write_bytes(fixture.read_bytes())
+        self.window.kind_combo.setCurrentIndex(self.window.kind_combo.findData("image-set"))
+        self.window.source_path.setText(str(images))
+
+        def submit():
+            self.window.add_capture()
+            deadline = monotonic() + 15
+            while self.window.worker is not None and monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertIsNone(self.window.worker)
+
+        with patch("gui.lab_dashboard._opencv_import_record",
+                   side_effect=[{"status": "failed", "failure": "shared_library_load_failed"},
+                                {"status": "available"}]), patch.object(self.window, "_error") as errors:
+            submit()
+            self.assertFalse(load_manifest(self.window.experiment_dir)["captures"])
+            self.assertEqual(self.window.source_path.text(), str(images))
+            errors.assert_called_once()
+            self.assertIn("could not load its image and video tools", errors.call_args.args[0])
+            self.assertIn("No capture was added", errors.call_args.args[0])
+            submit()
+
+        self.assertEqual(len(load_manifest(self.window.experiment_dir)["captures"]), 1)
+        errors.assert_called_once()
+
+    def test_add_capture_stops_if_native_check_cannot_start(self) -> None:
+        self.window.source_path.setText(str(self.root / "synthetic-video.mp4"))
+        with patch("gui.lab_dashboard._opencv_import_record", return_value={"status": "probe_failed"}), patch(
+            "gui.lab_dashboard.app_api.add_capture"
+        ) as add, patch.object(self.window, "_error") as error:
+            self.window.add_capture()
+            deadline = monotonic() + 15
+            while self.window.worker is not None and monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertIsNone(self.window.worker)
+            add.assert_not_called()
+            error.assert_called_once()
+            self.assertIn("could not check its image and video tools", error.call_args.args[0])
+            self.assertIn("No capture was added", error.call_args.args[0])
+            self.assertFalse(load_manifest(self.window.experiment_dir)["captures"])
+            self.assertTrue(self.window.source_path.text().endswith("synthetic-video.mp4"))
 
     def test_empty_source_does_not_implicitly_create_experiment(self) -> None:
         self.assertFalse((self.root / "my-first-experiment").exists())
@@ -546,10 +736,44 @@ class BeginnerOnboardingTests(unittest.TestCase):
         self.assertEqual(self.window.experiment_path.text(), str(personal))
 
     def test_walkthrough_is_optional_and_revisitable(self) -> None:
-        with patch.object(QMessageBox, "information") as information:
+        from gui.walkthrough import WalkthroughDialog
+
+        guides = []
+        with patch.object(WalkthroughDialog, "exec_", new=lambda dialog: guides.append(dialog.guide.toPlainText())):
             self.window.home_walkthrough_button.click()
-        information.assert_called_once()
-        self.assertIn("NOT matched scientific controls", information.call_args.args[2])
+            self.window.home_walkthrough_button.click()
+        self.assertEqual(len(guides), 2)
+        self.assertEqual(guides[0], guides[1])
+        self.assertIn("not matched scientific controls", guides[0])
+
+    def test_log_folder_failure_is_reported_without_exposing_the_local_path(self) -> None:
+        state = self.root / "synthetic-private-folder-name"
+        state.write_text("not a directory", encoding="utf-8")
+        with patch("gui.lab_dashboard.get_state_dir", return_value=state), patch(
+            "gui.lab_dashboard.QDesktopServices.openUrl"
+        ) as open_url, patch.object(self.window, "_error") as error:
+            self.window.open_log_folder()
+        open_url.assert_not_called()
+        error.assert_called_once()
+        self.assertIn("could not open its log folder", error.call_args.args[0])
+        self.assertNotIn(state.name, error.call_args.args[0])
+        self.assertEqual(state.read_text(encoding="utf-8"), "not a directory")
+
+    def test_log_folder_menu_reports_a_missing_file_manager_and_allows_retry(self) -> None:
+        state = self.root / "state"
+        action = next(
+            action for menu in self.window.menuBar().actions() if menu.menu() is not None
+            for action in menu.menu().actions() if action.text() == "Open Log Folder"
+        )
+        with patch("gui.lab_dashboard.get_state_dir", return_value=state), patch(
+            "gui.lab_dashboard.QDesktopServices.openUrl", side_effect=[False, True]
+        ) as open_url, patch.object(self.window, "_error") as error:
+            action.trigger()
+            action.trigger()
+        self.assertEqual(open_url.call_count, 2)
+        self.assertEqual(Path(open_url.call_args.args[0].toLocalFile()).resolve(), (state / "logs").resolve())
+        error.assert_called_once()
+        self.assertIn("file manager", error.call_args.args[0])
 
     def test_support_link_opens_only_fixed_url_without_experiment_data(self) -> None:
         from gui.lab_dashboard import ISSUE_FORMS_PAGE

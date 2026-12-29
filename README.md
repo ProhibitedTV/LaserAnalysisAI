@@ -8,6 +8,7 @@ experiments. It helps investigate repeatable structure without assuming that a
 visual match is a message, a language, or evidence of an external source.
 
 [**Download the latest stable release**](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest) ·
+[First-time walkthrough](docs/first-user-check.md) ·
 [Documentation and FAQ](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki) ·
 [Get help](SUPPORT.md) ·
 [Report a bug](https://github.com/ProhibitedTV/LaserAnalysisAI/issues/new/choose)
