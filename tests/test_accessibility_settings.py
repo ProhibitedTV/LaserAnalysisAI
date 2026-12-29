@@ -9,7 +9,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt5.QtCore import Qt
 from PyQt5.QtTest import QTest
-from PyQt5.QtWidgets import QApplication, QMessageBox
+from PyQt5.QtWidgets import QApplication
+from gui.walkthrough import HelpDialog
 
 from gui.lab_dashboard import LabDashboardWindow
 from laserlab.preferences import load_preferences, save_preferences
@@ -56,7 +57,7 @@ class AccessibilityTests(unittest.TestCase):
         QTest.qWait(20)
         self.assertTrue(window.kind_combo.hasFocus())
         messages = []
-        with patch.object(QMessageBox, "exec_", lambda dialog: messages.append(dialog.text())):
+        with patch.object(HelpDialog, "exec_", lambda dialog: messages.append(dialog.guide.toPlainText())):
             QTest.keyClick(window.kind_combo, Qt.Key_F1)
         self.assertEqual(messages, [window.kind_combo.accessibleDescription()])
         self.assertIn("folder of still images", messages[0])

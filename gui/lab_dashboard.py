@@ -36,6 +36,7 @@ from PyQt5.QtWidgets import (
     QPushButton,
     QProgressBar,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QStatusBar,
@@ -76,7 +77,9 @@ from laserlab.preferences import (load_preferences, remember_experiment, set_bra
 from laserlab.runtime import default_experiments_dir
 from laserlab.theme import (APPEARANCE_LABELS, TEXT_SCALES, badge_strip_html, dashboard_stylesheet, evidence_tone,
                             normalize_appearance, normalize_text_scale, quality_checklist_html)
-from .veilbreak_catalog import VeilbreakCatalogDialog
+from .veilbreak_catalog import VeilbreakCatalogDialog, optical_summary
+from .confirmation import ConfirmationDialog
+from .walkthrough import HelpDialog, WalkthroughDialog
 from .research_exchange import ResearchExchangeDialog
 
 
@@ -336,12 +339,22 @@ class ApiWorker(QThread):
             self.failed.emit(self.error)
 
 
+class DashboardTabs(QTabWidget):
+    def heightForWidth(self, width: int) -> int:
+        # QTabWidget otherwise reserves height for hidden pages with wrapped text.
+        page = self.currentWidget()
+        if page is not None and page.hasHeightForWidth():
+            return page.heightForWidth(max(1, width - 4)) + self.tabBar().sizeHint().height() + 4
+        return super().heightForWidth(width)
+
+
 class LabDashboardWindow(QMainWindow):
     """Guided desktop dashboard for community LaserLab experiments."""
 
     def __init__(self, preferences: dict[str, Any] | None = None):
         super().__init__()
         self.experiment_dir: Path | None = None
+        self._pending_reference: dict[str, Any] | None = None
         self.is_demo_experiment = False
         self.latest_report: dict[str, Any] | None = None
         self.worker: ApiWorker | None = None
@@ -493,12 +506,14 @@ class LabDashboardWindow(QMainWindow):
         about.triggered.connect(self.show_about)
         help_menu.addAction(about)
 
-        self.tabs = QTabWidget()
+        self.tabs = DashboardTabs()
         self.tabs.addTab(self._setup_tab(), "Setup")
         self.tabs.addTab(self._run_tab(), "Run")
         self.tabs.addTab(self._review_tab(), "Review")
         self.tabs.addTab(self._compare_tab(), "Compare")
         self.tabs.addTab(self._export_tab(), "Export")
+        self.tabs.currentChanged.connect(self._fit_current_page)
+        self._fit_current_page(0)
         central = QWidget()
         central_layout = QVBoxLayout(central)
         self.demo_banner = QWidget()
@@ -528,6 +543,13 @@ class LabDashboardWindow(QMainWindow):
         self._capture_language_sources()
         self._apply_language()
 
+    def _fit_current_page(self, current: int) -> None:
+        # A wide, hidden report must not push the start buttons off screen.
+        for index in range(self.tabs.count()):
+            policy = QSizePolicy.Preferred if index == current else QSizePolicy.Ignored
+            self.tabs.widget(index).setSizePolicy(policy, policy)
+        self.tabs.updateGeometry()
+
     def _describe_controls(self) -> None:
         """Use the same plain-language help for hover and assistive tools."""
         for key, english in (
@@ -535,6 +557,9 @@ class LabDashboardWindow(QMainWindow):
             ("home_analyze_button", "Set up an experiment using a video or a folder of images on this device."),
             ("home_open_button", "Open a folder that already contains a saved LaserLab experiment."),
             ("home_walkthrough_button", "See a short explanation of the steps from setup to results."),
+            ("setup_toggle", "Show or hide folder, recording, analysis plan and practice settings. Your choices are preserved."),
+            ("review_reference", "Review the selected public record and the current destination before saving locally."),
+            ("dismiss_reference", "Forget the unsaved selection. Previously linked records are unchanged."),
             ("home_veilbreak_button", "Browse published experiment guides. No login or upload is required."),
             ("experiment_path", "Choose where LaserLab saves this experiment. Pick a separate folder from your original images."),
             ("source_path", "Choose one video or a folder that contains the images you want to check."),
@@ -622,8 +647,10 @@ class LabDashboardWindow(QMainWindow):
         self.experiment_path.setLayoutDirection(Qt.LeftToRight)
         self._describe_controls()
         self._apply_review_captions()
+        self._show_setup_steps(self.setup_toggle.isChecked())
         self._reflow_start_actions()
         self._render_capture_guidance()
+        self._render_pending_reference()
 
     def _change_language(self, choice: str) -> None:
         self.language_choice = normalize_language_choice(choice)
@@ -671,55 +698,64 @@ class LabDashboardWindow(QMainWindow):
     def _setup_tab(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
-        title = QLabel(BRAND_WORDMARK)
-        title.setObjectName("brandWordmark")
-        tagline = QLabel("Explore recorded laser patterns")
-        tagline.setObjectName("subtitle")
-        subtitle = QLabel(
-            "See what image-analysis tools find in laser recordings, then compare "
-            "those findings against a similar control recording. No coding or login required."
-        )
-        subtitle.setObjectName("subtitle")
-        subtitle.setWordWrap(True)
-        layout.addWidget(title)
-        layout.addWidget(tagline)
-        layout.addWidget(subtitle)
+        self.start_panel = QWidget()
+        intro = QVBoxLayout(self.start_panel)
+        intro.setContentsMargins(0, 0, 0, 0)
+        intro.setSpacing(12)
+        self.wordmark = QLabel(BRAND_WORDMARK)
+        self.wordmark.setObjectName("brandWordmark")
+        self.wordmark.setAlignment(Qt.AlignCenter)
+        self.tagline = QLabel("Explore recorded laser patterns")
+        self.tagline.setObjectName("title")
+        self.tagline.setWordWrap(True)
+        self.tagline.setAlignment(Qt.AlignCenter)
+        self.beginner_tip = QLabel("First time? Run the demo offline with the included clips. No account or recordings needed.")
+        self.beginner_tip.setObjectName("subtitle")
+        self.beginner_tip.setWordWrap(True)
+        self.beginner_tip.setAlignment(Qt.AlignCenter)
+        intro.addWidget(self.wordmark)
+        intro.addWidget(self.tagline)
+        intro.addWidget(self.beginner_tip)
 
-        beginner_tip = QLabel(
-            "First time? Start with the bundled demo; it needs no recordings. "
-            "For your own test, add a laser video and a comparison video recorded "
-            "with the same camera and scene settings."
-        )
-        beginner_tip.setObjectName("subtitle")
-        beginner_tip.setWordWrap(True)
-        layout.addWidget(beginner_tip)
-
-        actions = QGroupBox("Start")
+        actions = QWidget()
         action_layout = QGridLayout(actions)
+        action_layout.setSpacing(10)
         self.home_demo_button = QPushButton("Run bundled demo")
-        self.home_demo_button.setToolTip(
-            "Try the buttons using public practice clips. The demo is not a matched scientific test."
-        )
+        self.home_demo_button.setObjectName("primaryButton")
         self.home_demo_button.clicked.connect(self.run_fixture_demo)
         self.home_analyze_button = QPushButton("Analyze my footage")
-        self.home_analyze_button.setObjectName("primaryButton")
         self.home_analyze_button.clicked.connect(self.analyze_my_footage)
         self.home_open_button = QPushButton("Open existing experiment")
         self.home_open_button.clicked.connect(self.open_existing_experiment)
         self.home_veilbreak_button = QPushButton("Explore Veilbreak protocols")
-        self.home_veilbreak_button.setToolTip(
-            "Browse published community protocols read-only; no login or upload required."
-        )
         self.home_veilbreak_button.clicked.connect(
             lambda: self.browse_veilbreak("protocols")
         )
         self.home_walkthrough_button = QPushButton("How it works")
         self.home_walkthrough_button.clicked.connect(self.show_quick_start)
+        self.setup_toggle = QPushButton("Show experiment setup")
+        self.setup_toggle.setCheckable(True)
         self._start_action_grid = action_layout
         self._start_action_buttons = (self.home_demo_button, self.home_analyze_button, self.home_open_button,
-                                     self.home_veilbreak_button, self.home_walkthrough_button)
+                                     self.home_veilbreak_button, self.home_walkthrough_button, self.setup_toggle)
         self._reflow_start_actions()
-        layout.addWidget(actions)
+        intro.addWidget(actions, 0, Qt.AlignHCenter)
+        layout.addWidget(self.start_panel)
+
+        self.reference_bar = QWidget()
+        reference_layout = QGridLayout(self.reference_bar)
+        self.reference_notice = QLabel()
+        self.reference_notice.setTextFormat(Qt.PlainText)
+        self.reference_notice.setWordWrap(True)
+        self.review_reference = QPushButton("Review link")
+        self.review_reference.clicked.connect(self._review_pending_reference)
+        self.dismiss_reference = QPushButton("Dismiss")
+        self.dismiss_reference.clicked.connect(self._dismiss_pending_reference)
+        reference_layout.addWidget(self.reference_notice, 0, 0)
+        reference_layout.addWidget(self.review_reference, 0, 1)
+        reference_layout.addWidget(self.dismiss_reference, 0, 2)
+        reference_layout.setColumnStretch(0, 1)
+        layout.addWidget(self.reference_bar)
 
         self.setup_steps = QTabWidget()
         self.setup_steps.addTab(self._experiment_tab(), "1  Experiment")
@@ -727,39 +763,20 @@ class LabDashboardWindow(QMainWindow):
         self.setup_steps.addTab(self._protocol_tab(), "3  Analysis Plan")
         self.setup_steps.addTab(self._fixtures_tab(), "Demo")
         layout.addWidget(self.setup_steps, 1)
+        self.setup_toggle.toggled.connect(self._show_setup_steps)
+        self.setup_steps.currentChanged.connect(lambda _: self.setup_toggle.setChecked(True))
+        self._show_setup_steps(False)
         return page
 
-    def _home_tab(self) -> QWidget:
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        title = QLabel(BRAND_WORDMARK)
-        title.setObjectName("brandWordmark")
-        subtitle = QLabel("A local-first blinded validation lab for laser, diffraction, speckle, and symbol-recovery experiments.")
-        subtitle.setObjectName("subtitle")
-        layout.addWidget(title)
-        layout.addWidget(subtitle)
-
-        actions = QGroupBox("Start")
-        grid = QGridLayout(actions)
-        self.home_demo_button = QPushButton("Run bundled demo")
-        self.home_demo_button.clicked.connect(self.run_fixture_demo)
-        self.home_analyze_button = QPushButton("Analyze my footage")
-        self.home_analyze_button.clicked.connect(self.analyze_my_footage)
-        self.home_open_button = QPushButton("Open existing experiment")
-        self.home_open_button.clicked.connect(self.open_existing_experiment)
-        grid.addWidget(self.home_demo_button, 0, 0)
-        grid.addWidget(self.home_analyze_button, 0, 1)
-        grid.addWidget(self.home_open_button, 0, 2)
-        layout.addWidget(actions)
-
-        principles = QTextEdit()
-        principles.setReadOnly(True)
-        principles.setPlainText(
-            "LaserLab reports whether selected detections exceed matched controls under a reproducible protocol.\n\n"
-            "It does not claim origin, intent, or metaphysical proof. Use controls, synthetic positives, and repeated captures."
-        )
-        layout.addWidget(principles, 1)
-        return page
+    def _show_setup_steps(self, expanded: bool) -> None:
+        self.setup_steps.setVisible(expanded)
+        self.wordmark.setVisible(not expanded)
+        self.tagline.setVisible(not expanded)
+        self.beginner_tip.setVisible(not expanded)
+        self.start_panel.layout().setAlignment(Qt.AlignTop if expanded else Qt.AlignVCenter)
+        caption = "Hide experiment setup" if expanded else "Show experiment setup"
+        self.setup_toggle.setText(localized_label(self.language, caption))
+        self._reflow_start_actions()
 
     def _experiment_tab(self) -> QWidget:
         page = QWidget()
@@ -1616,6 +1633,8 @@ class LabDashboardWindow(QMainWindow):
         self._focus_tab_control(index)
 
     def _focus_tab_control(self, index: int) -> None:
+        if index == 0:
+            self.setup_toggle.setChecked(True)
         setup_fields = {
             0: self.experiment_path, 1: self.source_path, 2: self.protocol_combo, 3: self.run_demo_button,
         }
@@ -1638,16 +1657,14 @@ class LabDashboardWindow(QMainWindow):
             if description:
                 break
             widget = widget.parentWidget()
-        dialog = QMessageBox(self)
-        # Top-level Qt dialogs do not inherit their parent's layout direction.
-        dialog.setLayoutDirection(self.layoutDirection())
-        dialog.setWindowTitle(localized_label(self.language, "Control help"))
-        dialog.setTextFormat(Qt.PlainText)
-        dialog.setTextInteractionFlags(Qt.TextSelectableByKeyboard | Qt.TextSelectableByMouse)
-        dialog.setText(description or localized_label(self.language, "Use Tab to move to a control. Press F1 for its description."))
-        dialog.setStandardButtons(QMessageBox.Ok)
-        dialog.button(QMessageBox.Ok).setText(localized_label(self.language, "Close"))
+        dialog = HelpDialog(
+            self.language, localized_label(self.language, "Control help"),
+            description or localized_label(self.language, "Use Tab to move to a control. Press F1 for its description."),
+            self,
+        )
+        dialog.resize(500, 200)
         dialog.exec_()
+        dialog.deleteLater()
 
     def _apply_style(self) -> None:
         family = None if self.appearance == "high_contrast" else self.brand_font_family
@@ -1827,9 +1844,9 @@ class LabDashboardWindow(QMainWindow):
 
     def show_quick_start(self) -> None:
         """Short, supportive guide for users without a technical background."""
-        from .walkthrough import WalkthroughDialog
-
-        WalkthroughDialog(self.language, self).exec_()
+        dialog = WalkthroughDialog(self.language, self)
+        dialog.exec_()
+        dialog.deleteLater()
 
     def _preview_label(self, text: str) -> QLabel:
         label = QLabel(text)
@@ -1853,7 +1870,11 @@ class LabDashboardWindow(QMainWindow):
             if not self.open_experiment(allow_demo=False):
                 self.experiment_path.setText(previous_path)
                 return
+        if not self.tabs.isTabVisible(0):
+            self.status.showMessage("This experiment has a sealed review. Open a different folder to add recordings.")
+            return
         self.tabs.setCurrentIndex(0)
+        self.setup_toggle.setChecked(True)
         self.setup_steps.setCurrentIndex(1)
         self.status.showMessage(
             "Select your laser recording. Next, add a matched comparison recording."
@@ -1947,6 +1968,7 @@ class LabDashboardWindow(QMainWindow):
                     )
             self.experiment_dir = experiment_dir
             self.is_demo_experiment = manifest.get("experiment_purpose") == "demo"
+            self.setup_toggle.setChecked(True)
             self.demo_banner.setVisible(self.is_demo_experiment)
             self.latest_report = sealed_report
             for preview in (self.original_preview, self.processed_preview, self.crop_preview):
@@ -2437,25 +2459,19 @@ class LabDashboardWindow(QMainWindow):
         experiment = self._require_experiment()
         if not experiment:
             return
-        confirm = QMessageBox(
-            QMessageBox.Question,
+        confirm = ConfirmationDialog(
+            self,
             localized_label(self.language, "Reveal sources?"),
             localized_label(
                 self.language,
                 "This shows which recordings the results came from and runs the comparison. "
                 "You cannot hide the sources again for this run.",
             ),
-            QMessageBox.Yes | QMessageBox.Cancel,
-            self,
+            localized_label(self.language, "Reveal sources"),
         )
-        confirm.setLayoutDirection(self.layoutDirection())
-        confirm.setDefaultButton(QMessageBox.Cancel)
-        confirm.setEscapeButton(QMessageBox.Cancel)
-        confirm.button(QMessageBox.Yes).setText(localized_label(self.language, "Reveal sources"))
-        confirm.button(QMessageBox.Cancel).setText(localized_label(self.language, "Cancel"))
         answer = confirm.exec_()
         confirm.deleteLater()
-        if answer != QMessageBox.Yes:
+        if answer != QDialog.Accepted:
             return
         self._run_worker("Unblinding review", lambda: app_api.unblind_latest_run(experiment), self._unblind_finished)
 
@@ -2665,34 +2681,72 @@ class LabDashboardWindow(QMainWindow):
             )
             return
         dialog = VeilbreakCatalogDialog(kind, records, self, source_note=source_note)
-        if not dialog.exec_():
-            return
-        record = dialog.selected_record()
+        try:
+            record = dialog.selected_record() if dialog.exec_() else None
+        finally:
+            dialog.deleteLater()
         if record is None:
             return
-        if self.experiment_dir is None:
-            self.tabs.setCurrentIndex(0)
-            self.setup_steps.setCurrentIndex(0)
-            QMessageBox.information(
-                self,
-                "Create or open an experiment",
-                "Catalog browsing worked. Create or open a LaserLab experiment "
-                "before linking a Veilbreak reference; no data was saved.",
-            )
+        if self.experiment_dir is None or self.is_demo_experiment or not self.tabs.isTabVisible(0):
+            self._pending_reference = record
+            self._render_pending_reference()
+            if self.tabs.isTabVisible(0):
+                self.tabs.setCurrentIndex(0)
+                self.setup_toggle.setChecked(True)
+                self.setup_steps.setCurrentIndex(0)
+                self._focus_tab_control(0)
+            else:
+                self.status.showMessage("Selection held in memory. Open an editable experiment to review the link.")
             return
-        answer = QMessageBox.question(
+        self._confirm_reference(record)
+
+    def _render_pending_reference(self) -> None:
+        record = self._pending_reference
+        self.reference_bar.setVisible(record is not None)
+        if record is None:
+            self.reference_notice.clear()
+            return
+        ready = self.experiment_dir is not None and not self.is_demo_experiment and self.tabs.isTabVisible(0)
+        self.review_reference.setVisible(ready)
+        instruction = ("Review the link before saving." if ready else
+                       "Create or open a personal experiment to link it.")
+        self.reference_notice.setText(
+            f"Veilbreak {record['record_type']} #{record['record_id']} · {record['title']}\n"
+            f"Selected for this session only. {instruction}"
+        )
+
+    def _dismiss_pending_reference(self) -> None:
+        self._pending_reference = None
+        self._render_pending_reference()
+
+    def _review_pending_reference(self) -> None:
+        if self._pending_reference is not None:
+            self._confirm_reference(self._pending_reference)
+
+    def _confirm_reference(self, record: dict[str, Any]) -> None:
+        experiment = self.experiment_dir
+        if self._busy or experiment is None or self.is_demo_experiment or not self.tabs.isTabVisible(0):
+            return
+        confirmation = ConfirmationDialog(
             self, "Link public research metadata",
             f"Link Veilbreak {record['record_type']} #{record['record_id']} "
-            f"to this local experiment as context-only metadata?\n\n"
+            f"to the open local experiment as context-only metadata?\n\n"
+            f"{record['title']}\n{optical_summary(record)}\n"
+            f"Destination: {experiment}\n\n"
             "This does not change detector scores, import participant reports, "
             "upload footage, or publish results. Reported equipment values are "
             "not measurements of your own setup.",
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            "Link locally",
         )
-        if answer != QMessageBox.Yes:
+        answer = confirmation.exec_()
+        confirmation.deleteLater()
+        if (answer != QDialog.Accepted or self.experiment_dir != experiment or self._busy
+                or self.is_demo_experiment or not self.tabs.isTabVisible(0)):
             return
         try:
-            linked = app_api.link_veilbreak_reference(self.experiment_dir, record)
+            linked = app_api.link_veilbreak_reference(experiment, record)
+            if self._pending_reference is record:
+                self._dismiss_pending_reference()
             self.community_data_status.setText(
                 f"Linked Veilbreak {linked['record_type']} #{linked['record_id']} "
                 "(context only; source license not verified)"
@@ -3026,6 +3080,7 @@ class LabDashboardWindow(QMainWindow):
         self.source_path.clear()
         self.label_combo.setCurrentIndex(self.label_combo.findData("laser"))
         self.experiment_dir = demo_dir
+        self.setup_toggle.setChecked(True)
         self.experiment_path.setText(str(self.experiment_dir))
         self.is_demo_experiment = True
         self.demo_banner.setVisible(True)
@@ -3096,6 +3151,7 @@ class LabDashboardWindow(QMainWindow):
         self._apply_review_captions()
         self.tabs.setTabVisible(0, unblinded)
         self.tabs.setTabVisible(1, unblinded)
+        self._render_pending_reference()
         self.include_media.setEnabled(unblinded)
         if not unblinded:
             self._clear_session_comparison("Session comparison is unavailable during the active sealed review.")
@@ -3439,6 +3495,8 @@ class LabDashboardWindow(QMainWindow):
         self._busy = busy
         enabled = not busy
         self.setup_steps.setEnabled(enabled)
+        self.setup_toggle.setEnabled(enabled)
+        self.reference_bar.setEnabled(enabled)
         self.recent_menu.setEnabled(enabled)
         self.experimental_font_ocr.setEnabled(enabled)
         self.font_ocr_options.setEnabled(enabled)

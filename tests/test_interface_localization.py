@@ -11,7 +11,8 @@ from PyQt5.QtCore import QRect, Qt
 from PyQt5.QtWidgets import QApplication, QFileDialog, QMessageBox, QScrollArea
 
 from gui.lab_dashboard import LabDashboardWindow
-from gui.walkthrough import WalkthroughDialog
+from gui.confirmation import ConfirmationDialog
+from gui.walkthrough import HelpDialog, WalkthroughDialog
 from laserlab.localization import control_hint, label, resolved_language
 
 
@@ -74,14 +75,14 @@ class InterfaceLocalizationTests(unittest.TestCase):
                 window.setup_steps.setCurrentIndex(1)
                 shown = []
                 with patch.object(QApplication, "focusWidget", return_value=window.kind_combo), patch.object(
-                    QMessageBox, "exec_", new=lambda dialog: shown.append(dialog)
+                    HelpDialog, "exec_", new=lambda dialog: shown.append(dialog)
                 ):
                     window._show_control_help()
                 self.assertEqual(len(shown), 1)
                 dialog = shown[0]
                 self.assertEqual(dialog.layoutDirection(), direction)
-                self.assertEqual(dialog.button(QMessageBox.Ok).text(), close)
-                self.assertEqual(dialog.text(), window.kind_combo.accessibleDescription())
+                self.assertEqual(dialog.close_button.text(), close)
+                self.assertEqual(dialog.guide.toPlainText(), window.kind_combo.accessibleDescription())
 
     def test_missing_capture_guidance_is_localized_without_rewriting_unknown_errors(self):
         window = self.window()
@@ -179,14 +180,14 @@ class InterfaceLocalizationTests(unittest.TestCase):
             with self.subTest(locale=locale):
                 window = LabDashboardWindow(preferences={"interface_language": locale, "text_scale": 150})
                 self.addCleanup(window.close)
-                response = QMessageBox.Cancel
+                response = ConfirmationDialog.Rejected
 
                 def inspect_dialog(dialog):
                     self.assertNotEqual(dialog.windowTitle(), "Reveal sources?")
-                    self.assertNotIn("You cannot hide", dialog.text())
-                    self.assertIs(dialog.defaultButton(), dialog.button(QMessageBox.Cancel))
-                    self.assertIs(dialog.escapeButton(), dialog.button(QMessageBox.Cancel))
-                    self.assertEqual(dialog.defaultButton().text(), expected_cancel)
+                    self.assertNotIn("You cannot hide", dialog.details.toPlainText())
+                    self.assertTrue(dialog.cancel.isDefault())
+                    self.assertFalse(dialog.confirm.autoDefault())
+                    self.assertEqual(dialog.cancel.text(), expected_cancel)
                     self.assertEqual(dialog.layoutDirection(), direction)
                     return response
 
@@ -194,10 +195,10 @@ class InterfaceLocalizationTests(unittest.TestCase):
                 # or assuming an offscreen Windows widget has acquired focus.
                 with patch.object(window, "_require_experiment", return_value=self.root), patch.object(
                     window, "_run_worker"
-                ) as worker, patch.object(QMessageBox, "exec_", inspect_dialog):
+                ) as worker, patch.object(ConfirmationDialog, "exec_", inspect_dialog):
                     window.unblind_review()
                     worker.assert_not_called()
-                    response = QMessageBox.Yes
+                    response = ConfirmationDialog.Accepted
                     window.unblind_review()
                     worker.assert_called_once()
 
@@ -244,13 +245,13 @@ class InterfaceLocalizationTests(unittest.TestCase):
         self.assertEqual(window._start_action_columns, 1)
         grid = window._start_action_grid
         self.assertEqual([grid.getItemPosition(grid.indexOf(button))[:2] for button in window._start_action_buttons],
-                         [(row, 0) for row in range(5)])
+                         [(row, 0) for row in range(6)])
         self.assertLessEqual(grid.minimumSize().width(), 900)
         window.resize(1200, 720)
         self.app.processEvents()
         self.assertEqual(window._start_action_columns, 2)
         self.assertEqual([grid.getItemPosition(grid.indexOf(button))[:2] for button in window._start_action_buttons],
-                         [(row, col) for row, col in ((0, 0), (0, 1), (1, 0), (1, 1), (2, 0))])
+                         [divmod(index, 2) for index in range(6)])
 
     def test_larger_text_can_scroll_on_a_small_window_in_both_directions(self):
         for language in ("en", "es", "ar"):

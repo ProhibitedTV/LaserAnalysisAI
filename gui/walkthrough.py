@@ -62,18 +62,15 @@ _STEPS = {
 }
 
 
-class WalkthroughDialog(QDialog):
-    def __init__(self, language: str, parent=None) -> None:
+class HelpDialog(QDialog):
+    def __init__(self, language: str, title: str, text: str, parent=None) -> None:
         super().__init__(parent)
-        title = label(language, "First-time walkthrough")
         self.setWindowTitle(title)
         self.resize(640, 520)
         layout = QVBoxLayout(self)
         if right_to_left(language):
             self.setLayoutDirection(Qt.RightToLeft)
-        intro, *steps, footer = _STEPS.get(language, _STEPS["en"])
-        content = [intro, *(f"{i}. {step}" for i, step in enumerate(steps, 1)), footer]
-        self.guide = QPlainTextEdit("\n\n".join(content))
+        self.guide = QPlainTextEdit(text)
         self.guide.setReadOnly(True)
         self.guide.setTabChangesFocus(True)
         self.guide.setAccessibleName(title)
@@ -96,3 +93,10 @@ class WalkthroughDialog(QDialog):
             frame = self.frameGeometry()
             frame.moveCenter(area.center())
             self.move(frame.topLeft())
+
+
+class WalkthroughDialog(HelpDialog):
+    def __init__(self, language: str, parent=None) -> None:
+        intro, *steps, footer = _STEPS.get(language, _STEPS["en"])
+        content = [intro, *(f"{i}. {step}" for i, step in enumerate(steps, 1)), footer]
+        super().__init__(language, label(language, "First-time walkthrough"), "\n\n".join(content), parent)

@@ -545,6 +545,7 @@ def _smoke(
             _smoke_linux_gui_without_log(gui_executable, unrelated_cwd)
         subprocess.run([str(gui_executable), "--smoke-resources"], cwd=unrelated_cwd, check=True, timeout=60)
         subprocess.run([str(gui_executable), "--smoke-demo"], cwd=unrelated_cwd, check=True, timeout=120)
+        subprocess.run([str(gui_executable), "--smoke-first-run"], cwd=unrelated_cwd, check=True, timeout=150)
         subprocess.run([str(cli_product), "--help"], cwd=unrelated_cwd, check=True, timeout=60)
         if fonts_included:
             font_smoke_env = os.environ.copy()

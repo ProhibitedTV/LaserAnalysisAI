@@ -57,7 +57,6 @@ _LABELS = {
         "System language": "Systemsprache", "LaserLab dark": "LaserLab dunkel", "Light": "Hell",
         "High contrast": "Hoher Kontrast", "Blue / orange": "Blau / Orange", "Go to tab": "Zum Tab wechseln",
         "This tab is not available at this step.": "Dieser Tab ist in diesem Schritt nicht verfügbar.",
-        "First-time walkthrough": "Erste Schritte", "Close": "Schließen",
         "Explain focused control": "Ausgewähltes Bedienelement erklären", "Control help": "Hilfe zum Bedienelement",
         "Use Tab to move to a control. Press F1 for its description.":
             "Mit der Tabulatortaste wechseln Sie zum nächsten Bedienelement. F1 zeigt die Beschreibung.",
@@ -69,10 +68,11 @@ _LABELS = {
         "Open existing experiment": "Gespeichertes Experiment öffnen", "How it works": "So funktioniert es",
         "Explore Veilbreak protocols": "Veilbreak-Protokolle ansehen",
         "Explore recorded laser patterns": "Aufgezeichnete Lasermuster ansehen",
-        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
-            "Sehen Sie, was die Bildanalyse in Laseraufnahmen findet, und vergleichen Sie die Ergebnisse mit einer ähnlichen Kontrollaufnahme. Programmieren oder Anmelden ist nicht nötig.",
-        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
-            "Neu hier? Die mitgelieferte Demo braucht keine eigenen Aufnahmen. Für einen eigenen Test fügen Sie ein Laservideo und ein Vergleichsvideo hinzu, das mit derselben Kamera unter gleichen Bedingungen aufgenommen wurde.",
+        "First time? Run the demo offline with the included clips. No account or recordings needed.": "Neu hier? Die Demo läuft offline mit Beispielvideos. Kein Konto und keine eigenen Aufnahmen nötig.",
+        "Show experiment setup": "Experimenteinrichtung anzeigen",
+        "Hide experiment setup": "Experimenteinrichtung ausblenden",
+        "Review link": "Verknüpfung prüfen",
+        "Dismiss": "Verwerfen",
         "Experiment": "Experiment", "Directory": "Ordner", "Create / Open": "Erstellen / öffnen",
         "Continue to Add Capture": "Weiter zur Aufnahme",
         "Choose your recording": "Aufnahme auswählen", "&Video or image folder": "&Video oder Bilderordner",
@@ -145,10 +145,11 @@ _LABELS = {
         "Open existing experiment": "Abrir experimento salvo", "How it works": "Como funciona",
         "Explore Veilbreak protocols": "Explorar protocolos do Veilbreak",
         "Explore recorded laser patterns": "Explorar padrões do laser gravados",
-        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
-            "Veja o que a análise de imagens detecta e compare os resultados com uma gravação de controle semelhante. Não é preciso programar nem entrar em uma conta.",
-        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
-            "Primeira vez? Comece pela demonstração incluída: não precisa de arquivos próprios. Para seu teste, adicione um vídeo do laser e outro de controle, gravado com a mesma câmera e nas mesmas condições.",
+        "First time? Run the demo offline with the included clips. No account or recordings needed.": "Primeira vez? Teste a demonstração offline com os vídeos incluídos. Você não precisa de conta ou gravações.",
+        "Show experiment setup": "Mostrar configuração do experimento",
+        "Hide experiment setup": "Ocultar configuração do experimento",
+        "Review link": "Revisar vínculo",
+        "Dismiss": "Descartar",
         "Experiment": "Experimento", "Directory": "Pasta", "Create / Open": "Criar / abrir",
         "Continue to Add Capture": "Continuar para adicionar captura",
         "Choose your recording": "Escolha a gravação", "&Video or image folder": "&Vídeo ou pasta de imagens",
@@ -210,10 +211,11 @@ _LABELS = {
         "Open existing experiment": "Ouvrir une expérience enregistrée", "How it works": "Comment ça marche",
         "Explore Veilbreak protocols": "Explorer les protocoles Veilbreak",
         "Explore recorded laser patterns": "Explorer les motifs du laser enregistrés",
-        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
-            "Voyez ce que détecte l’analyse d’images, puis comparez les résultats à un enregistrement témoin similaire. Aucune programmation ni connexion requise.",
-        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
-            "Première utilisation ? Commencez par la démo intégrée : aucun enregistrement personnel n’est nécessaire. Pour votre test, ajoutez une vidéo du laser et une vidéo témoin filmée avec la même caméra et dans les mêmes conditions.",
+        "First time? Run the demo offline with the included clips. No account or recordings needed.": "Première utilisation ? Lancez la démo hors ligne avec les vidéos fournies, sans compte ni enregistrement personnel.",
+        "Show experiment setup": "Afficher la configuration",
+        "Hide experiment setup": "Masquer la configuration",
+        "Review link": "Vérifier le lien",
+        "Dismiss": "Ignorer",
         "Experiment": "Expérience", "Directory": "Dossier", "Create / Open": "Créer / ouvrir",
         "Continue to Add Capture": "Continuer vers l’ajout d’une capture",
         "Choose your recording": "Choisir un enregistrement", "&Video or image folder": "&Vidéo ou dossier d’images",
@@ -278,10 +280,11 @@ _LABELS = {
         "Open existing experiment": "Abrir un experimento guardado", "How it works": "Cómo funciona",
         "Explore Veilbreak protocols": "Explorar guías de Veilbreak", "Start": "Empezar",
         "Explore recorded laser patterns": "Explora patrones de láser grabados",
-        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
-            "Mira qué detectan las herramientas de análisis de imágenes en las grabaciones del láser. Luego compara los resultados con una grabación similar de control. No necesitas programar ni iniciar sesión.",
-        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
-            "¿Es tu primera vez? Empieza con la demostración incluida. No necesitas grabaciones propias. Para hacer tu prueba, añade un vídeo del láser y otro de comparación con la misma cámara y en las mismas condiciones.",
+        "First time? Run the demo offline with the included clips. No account or recordings needed.": "¿Es tu primera vez? Prueba la demostración sin conexión con los videos incluidos. No necesitas cuenta ni grabaciones.",
+        "Show experiment setup": "Mostrar configuración",
+        "Hide experiment setup": "Ocultar configuración",
+        "Review link": "Revisar enlace",
+        "Dismiss": "Descartar",
         "First-time walkthrough": "Guía para empezar", "Open Recent": "Abrir recientes", "Exit": "Salir",
         "Recording ready. Add the laser recording to compare.":
             "La grabación está lista. Añade la grabación del láser para comparar.",
@@ -343,10 +346,11 @@ _LABELS = {
         "Open existing experiment": "فتح تجربة محفوظة", "How it works": "كيف يعمل البرنامج",
         "Explore Veilbreak protocols": "استعراض أدلة Veilbreak", "Start": "ابدأ",
         "Explore recorded laser patterns": "استكشف أنماط الليزر في التسجيلات",
-        "See what image-analysis tools find in laser recordings, then compare those findings against a similar control recording. No coding or login required.":
-            "اطّلع على ما ترصده أدوات تحليل الصور في تسجيلات الليزر، ثم قارن النتائج بتسجيل ضابط مماثل. لا تحتاج إلى البرمجة أو تسجيل الدخول.",
-        "First time? Start with the bundled demo; it needs no recordings. For your own test, add a laser video and a comparison video recorded with the same camera and scene settings.":
-            "هل هذه تجربتك الأولى؟ ابدأ بالعرض المرفق، فلا تحتاج إلى تسجيلات خاصة بك. لإجراء اختبارك، أضف فيديو لليزر وفيديو للمقارنة صُوّر بالكاميرا نفسها وفي الظروف نفسها.",
+        "First time? Run the demo offline with the included clips. No account or recordings needed.": "هل هذه تجربتك الأولى؟ شغّل العرض المرفق دون اتصال. لا تحتاج إلى حساب أو تسجيلات خاصة.",
+        "Show experiment setup": "إظهار إعداد التجربة",
+        "Hide experiment setup": "إخفاء إعداد التجربة",
+        "Review link": "مراجعة الربط",
+        "Dismiss": "تجاهل",
         "Recording ready. Add the laser recording to compare.":
             "التسجيل جاهز. أضف تسجيل الليزر لإجراء المقارنة.",
         "Laser recording ready. Next, add a matched comparison recording.":

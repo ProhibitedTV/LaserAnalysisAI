@@ -25,9 +25,9 @@ LaserLab analysiert Bilder und Aufnahmen auf deinem eigenen Computer. Das Progra
 
 ## Die erste Analyse ausführen
 
-Diese Anleitung übersetzt die Dokumentation, nicht die Anwendung oder die OCR-Module (Texterkennung). Die fett gedruckten englischen Bezeichnungen findest du so in der stabilen Anwendung.
+Unter **Accessibility > Language** kannst du die deutsche Vorschau wählen. Die OCR-Einstellungen bleiben gleich.
 
-1. Öffne **Setup** und erstelle ein Experiment. Wähle **Run bundled demo**, um den Ablauf ohne eigene Aufnahmen auszuprobieren.
+1. Wähle **Setup > Run bundled demo**. Die App erstellt automatisch ein eigenes Übungsprojekt. **Show experiment setup** öffnet die Einstellungen für Ordner und Aufnahmen.
 2. Für ein eigenes Experiment fügst du in **Setup** vorhandene Aufnahmen und passende Kontrollaufnahmen hinzu. Wähle danach einen **Analysis Plan**. Verwende für Vergleiche voneinander unabhängige Paare aus Aufnahme und Kontrolle. Mehrere Einzelbilder aus derselben Aufnahme sind keine unabhängigen Stichproben.
 3. Prüfe in **Run** die Protokollqualität und analysiere die verblindeten Proben. Sieh dir in **Review** die markierten Bereiche, die Originalbilder, die bearbeiteten Bilder und gegebenenfalls die OCR-Versuche an, bevor du aufdeckst, welche Aufnahmen Kontrollen waren.
 4. Wenn die Prüfung abgeschlossen ist und du die Zuordnung der Quellen aufdecken möchtest, wähle **Unblind and compare**. Mit **Compare** siehst du die Statistiken zu den Kontrollen, mit **Export** erstellst du Berichte. Prüfe die exportierten Dateien vor der Weitergabe, insbesondere nach der Aufhebung der Verblindung. Sie können die Zuordnung der Quellen offenlegen und Originalaufnahmen enthalten.

@@ -25,9 +25,9 @@ LaserLab analyse des images et des enregistrements sur votre propre ordinateur. 
 
 ## Lancer la première analyse
 
-Ce guide traduit la documentation, pas l’application ni les moteurs de reconnaissance optique de caractères (OCR). Les libellés en gras restent en anglais pour vous aider à les trouver dans la version stable.
+Ouvrez **Accessibility > Language** pour essayer l’interface en français. Les paramètres OCR restent inchangés.
 
-1. Ouvrez **Setup** et créez une expérience. Choisissez **Run bundled demo** pour essayer la procédure sans utiliser vos enregistrements.
+1. Choisissez **Setup > Run bundled demo**. L’application crée un projet de démonstration distinct. **Show experiment setup** affiche les réglages du dossier et des enregistrements.
 2. Pour votre propre expérience, ajoutez les enregistrements existants et leurs témoins appariés dans **Setup**, puis choisissez un **Analysis Plan**. Utilisez des paires d’enregistrements indépendantes pour les comparaisons : plusieurs images d’un même enregistrement ne constituent pas des échantillons indépendants.
 3. Dans **Run**, vérifiez la qualité du protocole et analysez les échantillons sans révéler leur rôle. Dans **Review**, examinez les régions surlignées, les images d’origine et traitées ainsi que les tentatives de reconnaissance, avant de révéler quels enregistrements étaient les témoins.
 4. Une fois l’examen terminé et lorsque vous êtes prêt à révéler le rôle de chaque source, choisissez **Unblind and compare**. Utilisez **Compare** pour consulter les statistiques des témoins et **Export** pour créer des rapports. Vérifiez les fichiers exportés avant de les partager, surtout après avoir levé l’aveugle : ils peuvent révéler l’attribution des sources et inclure des enregistrements d’origine.

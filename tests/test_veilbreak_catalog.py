@@ -4,10 +4,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
-from PyQt5.QtWidgets import QApplication, QMessageBox
+from PyQt5.QtWidgets import QApplication
+from gui.confirmation import ConfirmationDialog
 
 from gui.veilbreak_catalog import VeilbreakCatalogDialog
 from gui.lab_dashboard import LabDashboardWindow
@@ -58,23 +58,31 @@ class CatalogTests(unittest.TestCase):
             self.assertIn("127 matches", dialog.count.text())
 
     def test_catalog_selection_still_requires_local_reference_confirmation(self):
-        dummy = SimpleNamespace(experiment_dir=Path("local-experiment"),
-                                community_data_status=Mock(), status=Mock(), _error=Mock())
+        dummy = LabDashboardWindow(preferences={})
+        self.addCleanup(dummy.close)
+        dummy.experiment_dir = Path("local-experiment")
         record = self.records()[0]
+        dialogs = []
+        response = ConfirmationDialog.Rejected
+
+        def inspect(dialog):
+            dialogs.append(dialog.details.toPlainText())
+            return response
+
         with patch("gui.lab_dashboard.VeilbreakCatalogDialog") as factory, \
-             patch("gui.lab_dashboard.QMessageBox.question", return_value=QMessageBox.No) as question, \
+             patch.object(ConfirmationDialog, "exec_", inspect), \
              patch("gui.lab_dashboard.app_api.link_veilbreak_reference", return_value=record) as link:
             factory.return_value.exec_.return_value = 0
             LabDashboardWindow._choose_veilbreak_record(dummy, "protocols", [record])
-            question.assert_not_called()
+            self.assertFalse(dialogs)
             factory.return_value.exec_.return_value = 1
             factory.return_value.selected_record.return_value = record
             LabDashboardWindow._choose_veilbreak_record(dummy, "protocols", [record])
             link.assert_not_called()
-            question.return_value = QMessageBox.Yes
+            response = ConfirmationDialog.Accepted
             LabDashboardWindow._choose_veilbreak_record(dummy, "protocols", [record])
             link.assert_called_once_with(dummy.experiment_dir, record)
-            self.assertIn("not measurements", question.call_args.args[2])
+            self.assertIn("not measurements", dialogs[-1])
 
 
 if __name__ == "__main__":

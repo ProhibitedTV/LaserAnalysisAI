@@ -25,9 +25,9 @@ LaserLab analyzes images and recordings on your own computer. It compares patter
 
 ## Run your first scan
 
-These instructions translate the documentation, not the app or the OCR engines. The bold English labels below are the ones to look for in the stable app.
+Choose **Accessibility > Language** to preview the interface in another language. This changes labels and guidance only. The OCR engines keep their own settings.
 
-1. Open **Setup** and create an experiment. Choose **Run bundled demo** to try the workflow without your own footage.
+1. Choose **Setup > Run bundled demo**. The app creates a separate practice project automatically. For folder and recording controls, choose **Show experiment setup**.
 2. For your own experiment, add existing footage and matched controls under **Setup**, then choose an **Analysis Plan**. Use independent matched recordings for comparisons; extra frames from the same recording are not independent samples.
 3. In **Run**, check protocol quality and analyze the sealed samples. In **Review**, inspect the highlighted regions, original and processed images, and any OCR attempts before revealing which captures were controls.
 4. When review is complete and you're ready to reveal the source roles, choose **Unblind and compare**. Use **Compare** for control statistics and **Export** for reports. Review exports before sharing, especially after unblinding: they can disclose attribution and may include original recordings.
