@@ -25,7 +25,7 @@ def smoke_first_run() -> None:
         def _error(self, message: str) -> None:
             failures.append("A dashboard error occurred during first-run qualification")
 
-    app = QApplication.instance() or QApplication([])
+    app = QApplication.instance() or QApplication(["LaserLab"])
     failures = []
     with TemporaryDirectory(prefix="laserlab-first-run-") as temporary:
         window = PracticeWindow(preferences={})
@@ -116,7 +116,7 @@ def smoke_ocr_controls() -> None:
         def _error(self, message: str) -> None:
             errors.append(message)
 
-    app = QApplication.instance() or QApplication([])
+    app = QApplication.instance() or QApplication(["LaserLab"])
     errors = []
 
     def wait_for_analysis() -> None:

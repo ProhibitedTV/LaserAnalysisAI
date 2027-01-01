@@ -48,7 +48,7 @@ if __name__ == "__main__":
             from PyQt5.QtGui import QFontDatabase
             from laserlab.branding import BRAND_FONT_VARIANTS, BRAND_STYLED_VARIANTS, load_brand_font
             from laserlab.font_qualification import inspect_font_resources
-            app = QApplication.instance() or QApplication([])
+            app = QApplication.instance() or QApplication(["LaserLab"])
             resources = inspect_font_resources()
             report["verified_variants"] = resources["verified_variants"]
             report["all_verified"] = resources["all_verified"]

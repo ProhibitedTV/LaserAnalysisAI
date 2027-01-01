@@ -18,6 +18,8 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "scripts/build_release.py"
+      - "scripts/linux-release.Dockerfile*"
+      - "scripts/check_linux_bundle.sh"
       - "laserlab/font_*.py"
       - "laserlab/branding.py"
       - "laserlab/ocr_adapters.py"
@@ -34,6 +36,8 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "scripts/build_release.py"
+      - "scripts/linux-release.Dockerfile*"
+      - "scripts/check_linux_bundle.sh"
       - "laserlab/font_*.py"
       - "laserlab/branding.py"
       - "laserlab/ocr_adapters.py"
@@ -72,7 +76,7 @@ jobs:
     name: Build ${{ matrix.target }}
     needs: verify
     outputs:
-      prerelease: ${{ steps.bundle.outputs.prerelease }}
+      prerelease: ${{ steps.channel.outputs.prerelease }}
     strategy:
       fail-fast: false
       matrix:
@@ -92,6 +96,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -111,10 +116,25 @@ jobs:
           python laserlab_launcher.py --smoke-demo
 
       - name: Build and verify native bundle
-        id: bundle
+        if: matrix.target != 'linux-x86_64'
         run: python scripts/build_release.py --output-dir dist --target ${{ matrix.target }}
 
+      - name: Freeze Linux binaries on Debian 12
+        if: matrix.target == 'linux-x86_64'
+        shell: bash
+        run: |
+          docker build -f scripts/linux-release.Dockerfile -t laserlab-builder .
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -v "$PWD:/workspace" -e GITHUB_REF -e HOME=/tmp laserlab-builder bash -ec '
+              test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.36"
+              python -m pip check
+              python -c "import cv2; print(cv2.getBuildInformation(), flush=True)"
+              python laserlab_launcher.py --smoke-demo
+              python scripts/build_release.py --output-dir dist --target linux-x86_64
+            '
+
       - name: Verify native archive identity and seven bundled fonts
+        id: channel
         shell: bash
         env:
           RELEASE_TARGET: ${{ matrix.target }}
@@ -166,40 +186,42 @@ jobs:
               }
               assert actual == expected, f"Unexpected {target} font files: {actual ^ expected}"
               assert base + "CODEOFREALITY-PERMISSION.txt" in names
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print("prerelease=" + str(channel != "release").lower(), file=output)
           print(f"{channel} {target}: source, version, seven fonts and rights notice verified")
           PY
 
-      - name: Verify extracted Linux dashboard on X11
+      - name: Verify extracted Linux ZIP on Debian 12
         if: matrix.target == 'linux-x86_64'
         shell: bash
-        working-directory: dist
+        timeout-minutes: 10
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils libgl1 \
-            libxcb-image0 libxcb-shape0 libxcb-render-util0 libxcb-icccm4 libxcb-keysyms1 \
-            libxcb-xinerama0 libxkbcommon-x11-0 libxcb-xkb1
-          archives=(LaserLab-v*-linux-x86_64.zip)
+          archives=(dist/LaserLab-v*-linux-x86_64.zip)
           test "${#archives[@]}" -eq 1
           extracted=$(mktemp -d)
           unzip -q "${archives[0]}" -d "$extracted"
-          xvfb-run -a bash -e -c '
-            ulimit -c 0
-            cd "$RUNNER_TEMP"
-            HOME=$(mktemp -d)
-            export HOME QT_QPA_PLATFORM=xcb
-            "$1" > "$HOME/laserlab-startup.log" 2>&1 &
-            app_pid=$!
-            trap '\''kill "$app_pid" 2>/dev/null || true; wait "$app_pid" 2>/dev/null || true'\'' EXIT
-            for attempt in {1..30}; do
-              if xwininfo -root -tree 2>/dev/null | grep -F "LaserLab Community Science"; then
-                exit 0
-              fi
-              if ! kill -0 "$app_pid" 2>/dev/null; then break; fi
-              sleep 1
-            done
-            cat "$HOME/laserlab-startup.log"
-            exit 1
-          ' _ "$extracted/${archives[0]%.zip}/LaserLab"
+          bundle="$extracted/$(basename "${archives[0]}" .zip)"
+          echo "LINUX_BUNDLE=$bundle" >> "$GITHUB_ENV"
+          options=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges
+                   --user 65534:65534 --tmpfs /tmp:rw,exec,nosuid,size=2g
+                   -v "$bundle:/bundle:ro" -v "$PWD/scripts/check_linux_bundle.sh:/check.sh:ro"
+                   -v "$PWD/docs/field-test/geometric.png:/fixture.png:ro")
+          docker run "${options[@]}" debian:12-slim bash /check.sh /bundle cli /fixture.png
+          docker build -f scripts/linux-release.Dockerfile --target desktop -t laserlab-desktop .
+          docker run "${options[@]}" laserlab-desktop timeout -k 10 180 \
+            xvfb-run -a bash /check.sh /bundle desktop /fixture.png
+
+      - name: Verify extracted Linux dashboard on Ubuntu 24.04 X11
+        if: matrix.target == 'linux-x86_64'
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 update -qq
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 install -y --no-install-recommends xvfb xauth x11-utils libgl1 \
+            libxcb-image0 libxcb-shape0 libxcb-render-util0 libxcb-icccm4 libxcb-keysyms1 \
+            libxcb-xinerama0 libxkbcommon-x11-0 libxcb-xkb1
+          bash scripts/check_linux_bundle.sh "$LINUX_BUNDLE" cli docs/field-test/geometric.png
+          timeout -k 10 180 xvfb-run -a bash scripts/check_linux_bundle.sh "$LINUX_BUNDLE" desktop docs/field-test/geometric.png
 
       - name: Upload native bundle
         uses: actions/upload-artifact@v4

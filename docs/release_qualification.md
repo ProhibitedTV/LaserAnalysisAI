@@ -1,6 +1,34 @@
 # Native release qualification
 
-The source tree builds LaserLab `0.11.0`. Check [GitHub Releases](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest) for the current stable download. Track public version, qualification artifacts and outstanding native field checks on the [Wiki release-status page](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki/Release-Status).
+The source tree builds LaserLab `0.11.1`. Check [GitHub Releases](https://github.com/ProhibitedTV/LaserAnalysisAI/releases/latest) for the current stable download. Track public version, qualification artifacts and outstanding native field checks on the [Wiki release-status page](https://github.com/ProhibitedTV/LaserAnalysisAI/wiki/Release-Status).
+
+## Linux desktop
+
+The Linux x86-64 release targets Debian 12 (glibc 2.36) and Ubuntu 24.04.
+Check the runtime with `getconf GNU_LIBC_VERSION` and the unpacked CLI with
+`./LaserLabCLI build-info`. If the loader reports a missing glibc version, check
+the build and distribution before launching. Never replace files under `/lib`
+or copy shared libraries from another distribution.
+
+The dashboard requires a working graphical session with X11 or XWayland. On a
+minimal Debian 12 system with that session available, these are the desktop
+libraries used by the release check.
+
+```sh
+sudo apt-get install libgl1 libglib2.0-0 libdbus-1-3 libfontconfig1 fonts-dejavu-core \
+  libxcomposite1 libxcb-image0 libxcb-shape0 libxcb-render-util0 libxcb-icccm4 \
+  libxcb-keysyms1 libxcb-xinerama0 libxkbcommon-x11-0 libxcb-xkb1
+```
+
+CI builds inside the pinned Debian 12 Python image in `scripts/linux-release.Dockerfile`.
+Keep the Linux PyQt5 binding at 5.15.11 until a replacement passes both X11 checks.
+With 5.15.13 the Debian 12 test crashed in `QCoreApplication::arguments()` when
+opening a minimal window, even though the offscreen checks passed.
+It runs `scripts/check_linux_bundle.sh` against the extracted ZIP in a separate Debian
+desktop image and on Ubuntu 24.04. The CLI test uses bare Debian slim and the Ubuntu
+runner. It rejects a corrupt image, retries with a good one, checks that a second
+failure preserves existing files, then analyzes, reports and exports a sealed bundle.
+The X11 checks use virtual displays. Native WSL/WSLg acceptance remains a field check.
 
 ## Producing candidates
 

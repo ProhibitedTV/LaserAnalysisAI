@@ -62,6 +62,7 @@ from laserlab.evidence_note import candidate_evidence_note, explicitly_unblinded
 from laserlab.report import font_control_html, pair_quality_html
 from laserlab.replication import comparison_html
 from laserlab.catalog_cache import CatalogCache, refresh_catalog, open_saved_catalog
+from laserlab.veilbreak_refresh import LinkComparison, apply_comparison, compare_link, saved_links
 from laserlab.diagnostics import (
     _opencv_import_record,
     collect_diagnostics,
@@ -565,6 +566,7 @@ class LabDashboardWindow(QMainWindow):
             ("review_reference", "Review the selected public record and the current destination before saving locally."),
             ("dismiss_reference", "Forget the unsaved selection. Previously linked records are unchanged."),
             ("home_veilbreak_button", "Browse published experiment guides. No login or upload is required."),
+            ("check_link_button", "Compare one saved reference with Veilbreak. Review changes before updating it locally."),
             ("experiment_path", "Choose where LaserLab saves this experiment. Pick a separate folder from your original images."),
             ("source_path", "Choose one video or a folder that contains the images you want to check."),
             ("kind_combo", "Pick Video for a movie file or Image set for a folder of still images."),
@@ -1563,6 +1565,8 @@ class LabDashboardWindow(QMainWindow):
             "LaserLab does not request, receive, or store your key."
         )
         self.veilbreak_key_button.clicked.connect(self.open_veilbreak_api_key_page)
+        self.check_link_button = QPushButton("Check linked reference")
+        self.check_link_button.clicked.connect(self.check_linked_reference)
         self.veilbreak_note.setObjectName("subtitle")
         self.veilbreak_note.setWordWrap(True)
         community_grid.addWidget(self.import_reference_button, 0, 0)
@@ -1571,6 +1575,7 @@ class LabDashboardWindow(QMainWindow):
         community_grid.addWidget(self.community_data_status, 1, 0, 1, 3)
         community_grid.addWidget(self.veilbreak_protocols_button, 2, 0)
         community_grid.addWidget(self.veilbreak_experiments_button, 2, 1)
+        community_grid.addWidget(self.check_link_button, 2, 2)
         community_grid.addWidget(self.veilbreak_key_button, 3, 0, 1, 2)
         community_grid.addWidget(self.veilbreak_note, 4, 0, 1, 3)
         community_grid.addWidget(self.exchange_button, 5, 0, 1, 3)
@@ -2711,6 +2716,71 @@ class LabDashboardWindow(QMainWindow):
         self.status.showMessage(localized_label(self.language, "Veilbreak catalog loaded."))
         self._choose_veilbreak_record(kind, view["records"], source_note=note)
 
+    def _can_check_link(self, directory: Path) -> bool:
+        return (not self._busy and not self.is_demo_experiment and self.tabs.isTabVisible(0)
+                and self.experiment_dir is not None and self.experiment_dir.resolve() == directory)
+
+    def check_linked_reference(self) -> None:
+        if self.experiment_dir is None or not self._can_check_link(self.experiment_dir.resolve()):
+            self._error("Open an editable personal experiment before checking references.")
+            return
+        try:
+            links = saved_links(self.experiment_dir)
+        except (OSError, ValueError) as exc:
+            self._error(str(exc))
+            return
+        if not links:
+            self.community_data_status.setText("Browse a Veilbreak catalog and link a reference first.")
+            return
+        link = links[0]
+        if len(links) > 1:
+            choices = {item.label: item for item in links}
+            label, accepted = QInputDialog.getItem(
+                self, "Check linked reference", "Saved Veilbreak reference", list(choices), 0, False
+            )
+            if not accepted:
+                return
+            link = choices[label]
+        dialog = ConfirmationDialog(
+            self, "Check linked reference",
+            f"Look up {link.label} on veilbreak.ai?\n\nOnly the public record type and number "
+            "are requested. Your project, notes and measurements stay on this device. "
+            "You can review any changes before saving. The offline catalog stays unchanged.",
+            localized_label(self.language, "Check online"),
+        )
+        answer = dialog.exec_()
+        dialog.deleteLater()
+        if answer == QDialog.Accepted and self._can_check_link(link.directory):
+            self._run_worker("Checking public Veilbreak reference", lambda: compare_link(link),
+                             self._review_link_comparison)
+
+    def _review_link_comparison(self, comparison: LinkComparison) -> None:
+        link = comparison.link
+        if not self._can_check_link(link.directory):
+            return
+        if not comparison.changes:
+            message = f"{link.label} matches the public title and optical fields. No changes saved."
+        else:
+            details = "\n\n".join(comparison.changes)
+            dialog = ConfirmationDialog(
+                self, "Review Veilbreak changes",
+                f"{link.label} · {link.directory}\n\nOnly this local reference will change. "
+                "Measurements and saved results stay unchanged. Verify attribution before republishing.\n\n"
+                + details, localized_label(self.language, "Update locally"),
+            )
+            answer = dialog.exec_()
+            dialog.deleteLater()
+            if answer != QDialog.Accepted or not self._can_check_link(link.directory):
+                return
+            try:
+                apply_comparison(comparison, confirmed=True)
+            except (OSError, ValueError, RuntimeError) as exc:
+                self._error(str(exc))
+                return
+            message = f"Updated {link.label} locally. Measurements and results are unchanged."
+        self.community_data_status.setText(message)
+        self.status.showMessage(message)
+
     def browse_veilbreak(self, kind: str) -> None:
         """Fetch published community metadata on demand, never in the background."""
         if kind not in ("protocols", "experiments"):
@@ -3600,6 +3670,7 @@ class LabDashboardWindow(QMainWindow):
             self.veilbreak_protocols_button,
             self.veilbreak_experiments_button,
             self.veilbreak_key_button,
+            self.check_link_button,
             self.export_csv_button,
             self.export_bundle_button,
             self.unblind_button,
@@ -3631,7 +3702,8 @@ def main(*, smoke: bool = False) -> int:
     if smoke:
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
     configure_logging()
-    app = QApplication([])
+    # Give the X11 window manager a stable application name.
+    app = QApplication(["LaserLab"])
     window = LabDashboardWindow(preferences={} if smoke else None)
     window.show()
     if smoke:
