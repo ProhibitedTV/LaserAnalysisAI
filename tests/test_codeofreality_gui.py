@@ -67,10 +67,10 @@ class CodeOfRealityFontGuiTests(unittest.TestCase):
         }
         with (
             patch("gui.lab_dashboard.collect_diagnostics", return_value=record),
-            patch("gui.lab_dashboard.QMessageBox.information") as notice,
+            patch("gui.system_check.SystemCheckDialog") as notice,
         ):
             self.window.system_check_action.trigger()
-        message = notice.call_args.args[2]
+        message = notice.call_args.args[0]
         self.assertIn("Build: candidate / windows-x86_64", message)
         self.assertIn("Source revision: " + "a" * 40, message)
         self.assertIn("Tesseract OCR: available", message)
@@ -84,15 +84,15 @@ class CodeOfRealityFontGuiTests(unittest.TestCase):
         record = {"runtime": {"frozen": True}}
         with (
             patch("gui.lab_dashboard.collect_diagnostics", return_value=record),
-            patch("gui.lab_dashboard.QMessageBox.information") as notice,
+            patch("gui.system_check.SystemCheckDialog") as notice,
         ):
             self.window.system_check_action.trigger()
-            message = notice.call_args.args[2]
+            message = notice.call_args.args[0]
             self.assertIn("Build identity: not embedded or unavailable", message)
             self.assertNotIn("Source revision:", message)
             record["runtime"]["frozen"] = False
             self.window.system_check_action.trigger()
-            self.assertNotIn("Build identity:", notice.call_args.args[2])
+            self.assertNotIn("Build identity:", notice.call_args.args[0])
 
     def test_enabling_font_ocr_with_missing_references_warns_not_falls_back(self):
         with (
