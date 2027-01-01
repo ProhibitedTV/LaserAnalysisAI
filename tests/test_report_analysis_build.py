@@ -69,6 +69,12 @@ class AnalysisBuildReportTests(unittest.TestCase):
             self.assertNotIn("b" * 40, saved_view.read_text(encoding="utf-8"))
             self.assertEqual({path: path.read_bytes() for path in preserved}, preserved)
 
+            saved_view.unlink()
+            saved_view.hardlink_to(old_html)
+            app_api.load_latest_report(exp)
+            self.assertFalse(saved_view.samefile(old_html))
+            self.assertEqual({path: path.read_bytes() for path in preserved}, preserved)
+
             with patch("laserlab.app_api.write_json", side_effect=PermissionError("fixture folder read-only")):
                 original = app_api.load_latest_report(exp)
             # Windows temp paths may differ only in their short/long directory names.

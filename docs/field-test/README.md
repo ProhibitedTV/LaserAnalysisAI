@@ -35,8 +35,8 @@ candidate only when testing that specific build, and record its exact revision.
 
 Open the extracted LaserLab GUI (the app bundle on macOS). Record whether
 the window opens and whether Help > System Check lists the seven verified
-CodeOfReality fonts separately from optional Tesseract. Record whether
-Appearance > OCR reference fonts… can be enabled.
+CodeOfReality fonts separately from optional Tesseract. Use **Copy build details** to record the version and source revision.
+Check that **Appearance > OCR reference fonts…** opens the picker.
 A missing Tesseract installation is not a missing reference font.
 
 ## 3. Optional CLI check
@@ -186,13 +186,15 @@ on laser footage.
 
 ## Optional time-based OCR control clips
 
-In the desktop app, select **Setup → Try OCR controls** to generate and analyze
+In the desktop app, select **Setup → Practice reading text (OCR)** to generate and analyze
 both clips in a new local practice project. No personal footage is needed or
 uploaded. In **Review**, inspect the original and processed frames, then choose
 **Mark review complete** and **Unblind and compare**. Choose **Compare OCR controls**
 to inspect both original and processed frames at the same time and settings.
 The known text appears at 1 second in one clip. An OCR hit on the blank clip
-is a false positive; a blank result does not establish accuracy on other footage.
+is a false positive for that frame. If Tesseract is unavailable, open
+**Help > System Check**. You can still compare the frames visually.
+These practice results cannot establish accuracy on real footage.
 Use **Try your own footage** to create a separate project for real recordings.
 
 From a source checkout, you can also generate the video probes without opening the app:

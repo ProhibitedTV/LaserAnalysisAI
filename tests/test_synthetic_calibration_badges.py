@@ -9,7 +9,10 @@ from laserlab import app_api
 from laserlab.report import build_report
 from laserlab.stats import summarize_results
 
-from test_metric_validity import ocr_records, unavailable
+try:
+    from test_metric_validity import ocr_records, unavailable
+except ModuleNotFoundError:
+    from tests.test_metric_validity import ocr_records, unavailable
 
 
 class SyntheticCalibrationBadgeTests(unittest.TestCase):

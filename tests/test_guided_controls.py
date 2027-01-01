@@ -12,11 +12,27 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt5.QtWidgets import QApplication
 
 from gui.lab_dashboard import LabDashboardWindow
+from gui.ocr_practice import practice_result
 from laserlab import app_api
 from laserlab.manifest import load_manifest
 
 
 class GuidedControlsTests(unittest.TestCase):
+    def test_ocr_readings_distinguish_missing_failed_empty_and_false_positive(self):
+        for ocr, blank, expected in (
+            ({"available": False, "reason": "PRIVATE", "text": ""}, True, "Tesseract unavailable"),
+            ({"available": True, "reason": "PRIVATE", "text": ""}, True, "OCR incomplete"),
+            ({"available": True, "text": ""}, True, "No text returned"),
+            ({"available": True, "text": ""}, False, "Missed"),
+            ({"available": True, "text": "TEST 472"}, True, "False positive"),
+            ({"available": True, "text": "TEST\n472"}, False, "Read the known text"),
+            ({"available": True, "text": "TEST 47"}, False, "Different reading"),
+        ):
+            with self.subTest(ocr=ocr, blank=blank):
+                message = practice_result({"ocr": ocr}, blank=blank)
+                self.assertIn(expected, message)
+                self.assertNotIn("PRIVATE", message)
+
     def test_two_controls_are_sampled_at_the_same_times_in_a_new_demo(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp).resolve() / "personal"
@@ -57,10 +73,10 @@ class GuidedControlsTests(unittest.TestCase):
             self.assertEqual((base / "manifest.json").read_bytes(), before)
 
     def test_pair_is_hidden_while_blinded_and_uses_the_same_variant_afterward(self):
-        manifest = {"experiment_purpose": "demo", "practice_kind": "matched_ocr_controls",
+        manifest = {"experiment_id": "practice", "experiment_purpose": "demo", "practice_kind": "matched_ocr_controls",
                     "outputs": {"review_state": "blinded"}}
         base = Path("/practice")
-        unblinded = {"review_state": {"unblinded": True}, "results": [
+        unblinded = {"run_id": "run", "experiment_id": "practice", "review_state": {"unblinded": True}, "results": [
             {"unblinded_label": "synthetic_positive", "timestamp_ms": 0,
              "preprocessing_variant": "grayscale", "source_path": "wrong-time"},
             {"unblinded_label": "synthetic_positive", "timestamp_ms": 1000,
@@ -70,13 +86,23 @@ class GuidedControlsTests(unittest.TestCase):
             {"unblinded_label": "synthetic_negative", "timestamp_ms": 1000,
              "preprocessing_variant": "grayscale", "source_path": "blank"},
         ]}
+        for frame in unblinded["results"]:
+            frame["preprocessing_hash"] = "same-settings"
         with patch("laserlab.app_api.load_manifest", return_value=manifest), patch(
             "laserlab.app_api.latest_run_dir", return_value=base / "run"
         ), patch("laserlab.app_api.load_json", return_value=unblinded) as load:
             self.assertEqual(app_api.load_review_control_pair(base), [])
             load.assert_not_called()
             manifest["outputs"]["review_state"] = "unblinded"
+            self.assertEqual(app_api.load_review_control_pair(base, expected_run_id="other"), [])
+            load.assert_not_called()
             self.assertEqual([row["source_path"] for row in app_api.load_review_control_pair(base)], ["known", "blank"])
+            for change in ({"run_id": "another"}, {"experiment_id": "another"},
+                           {"review_state": {"unblinded": False}}, {"results": unblinded["results"] * 2}):
+                with patch.dict(unblinded, change):
+                    self.assertEqual(app_api.load_review_control_pair(base), [])
+            unblinded["results"][-1]["preprocessing_hash"] = "different"
+            self.assertEqual(app_api.load_review_control_pair(base), [])
 
     def test_setup_button_queues_worker_and_switches_only_after_success(self):
         app = QApplication.instance() or QApplication([])

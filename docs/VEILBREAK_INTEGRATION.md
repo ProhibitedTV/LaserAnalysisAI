@@ -62,11 +62,11 @@ The published MCP, API-access, data-use and terms pages were also reviewed on No
 
 ## Next steps for deeper collaboration
 
-The reviewed local exchange is implemented in development source. These coordination and acceptance steps remain:
+The reviewed local exchange saves a file on the user's computer. These coordination and acceptance steps remain:
 
 1. Agree with Veilbreak maintainers on a stable API/MCP version, schemas, rate limits, and license/attribution conventions.
 2. Confirm canonical protocol-ID deep links and maintainer caching/attribution guarantees. A [local opt-in cache](public_catalog_cache.md) now implements bounded offline snapshots without claiming those guarantees.
-3. Development source provides a [reviewed local results exchange](research_exchange.md) with optional linked reference IDs and recorded hashes, fixed evidence/settings fields and privacy gates. This draft format does not imply Veilbreak accepts it. Agree on an authorized contribution workflow and provider mapping before any submission.
+3. LaserLab provides a [reviewed local results exchange](research_exchange.md) with optional linked reference IDs and recorded hashes, fixed evidence and settings fields, and a consent check. Version 0.11.0 includes descriptive reference-font counts and checked matcher identities. It excludes OCR readings, glyph guesses and diagnostic messages. This draft format does not imply Veilbreak accepts it. Agree on an authorized contribution workflow and provider mapping before any submission.
 4. Agree on a published common dataset format for control pairs, hashes, detector settings, blinded review status, and replication outcomes.
 5. Keep network reads opt-in and any possible future write/upload actions separately consented, reviewed, and clearly labeled.
 

@@ -140,7 +140,8 @@ class ExchangeTests(unittest.TestCase):
             {**refs[1], "available": True, "text": None},
         ]
         first_control["ocr_attempts"] = [
-            {**refs[0], "available": False, "failure_reason": "PRIVATE local diagnostic"},
+            {**refs[0], "available": False, "engine_version": None, "text": None,
+             "failure_reason": "PRIVATE local diagnostic"},
         ]
         self.save()
         output = io.StringIO()
@@ -182,6 +183,10 @@ class ExchangeTests(unittest.TestCase):
             self.assertEqual(comparison(), {"status": "reference_metadata_unverified"})
         provenance["selected_references"] = [ref]
         for attempts in ([{**ref, "engine_version": "PRIVATE other matcher"}], [None],
+                         [{**ref, "engine_version": None, "available": True, "text": "PRIVATE"}],
+                         [{**ref, "engine_version": None, "available": False, "failure_reason": ""}],
+                         [{**ref, "engine_version": "wrong", "available": False, "failure_reason": "missing"}],
+                         [{"engine_id": ref["engine_id"], "available": False, "failure_reason": "missing"}],
                          [{"engine_id": ["PRIVATE malformed"]}]):
             self.run["results"][0]["ocr_attempts"] = attempts
             self.assertEqual(comparison(), {"status": "reference_metadata_unverified"})
@@ -224,6 +229,8 @@ class ExchangeTests(unittest.TestCase):
             {"available": True},
             {"available": "true", "text": "PRIVATE"},
             {"available": True, "failure_reason": ["PRIVATE"], "text": None},
+            {"available": False, "failure_reason": "missing", "text": "PRIVATE"},
+            {"available": False, "text": None},
         ):
             with self.subTest(fields=fields):
                 self.run["results"][0]["ocr_attempts"] = [{**oracle, **fields}]

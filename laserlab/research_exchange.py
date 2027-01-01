@@ -109,6 +109,8 @@ def _font_exchange(saved: dict[str, Any]) -> dict[str, Any]:
         refs.append(expected)
         versions[engine] = expected["engine_version"]
     for record in saved.get("results", []):
+        if not isinstance(record, dict):
+            return {"status": "attempt_metadata_unverified"}
         attempts = record.get("ocr_attempts", [])
         if not isinstance(attempts, list):
             return {"status": "reference_metadata_unverified"}
@@ -120,12 +122,21 @@ def _font_exchange(saved: dict[str, Any]) -> dict[str, Any]:
             # selection, even if the recorded selection was empty.
             if not engine.startswith("codeofreality-template:"):
                 continue
-            if engine not in versions or attempt.get("engine_version") != versions[engine]:
-                return {"status": "reference_metadata_unverified"}
             available, reason, text = (attempt.get(key) for key in ("available", "failure_reason", "text"))
+            # BaseOCRAdapter checks availability before asking for a version.
+            # Only that explicit unavailable outcome may have a null version.
+            unavailable = (available is False and isinstance(reason, str)
+                           and bool(reason.strip()) and text is None)
+            if engine not in versions or (
+                attempt.get("engine_version") != versions[engine]
+                and not (unavailable and "engine_version" in attempt and attempt["engine_version"] is None)
+            ):
+                return {"status": "reference_metadata_unverified"}
             if (
-                (available is not None and type(available) is not bool)
+                type(available) is not bool
+                or (available is False and not unavailable)
                 or (reason is not None and not isinstance(reason, str))
+                or (reason is not None and (not reason.strip() or text is not None))
                 or (text is not None and not isinstance(text, str))
                 or (available is True and not reason and "text" not in attempt)
             ):

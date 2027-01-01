@@ -95,9 +95,11 @@ def glcm_texture_metrics(image: Any, levels: int = 16) -> dict[str, Any]:
         (quantized[:-1, :], quantized[1:, :]),
     ]
     for left, right in pairs:
-        for a, b in zip(left.ravel(), right.ravel()):
-            matrix[int(a), int(b)] += 1
-            matrix[int(b), int(a)] += 1
+        # Bin each pair in both directions, including diagonal pairs twice.
+        # Widen before multiplying so the index cannot wrap at 255.
+        indices = left.astype(np.intp) * levels + right
+        counts = np.bincount(indices.ravel(), minlength=levels * levels).reshape(matrix.shape)
+        matrix += counts + counts.T
     total = matrix.sum()
     if total <= 0:
         return {"contrast": 0.0, "homogeneity": 0.0, "energy": 0.0, "entropy": 0.0}

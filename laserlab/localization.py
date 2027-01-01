@@ -47,6 +47,8 @@ def control_hint(language: str, key: str, english: str) -> str:
 
 _LABELS = {
     "de": {
+        "Practice reading text (OCR)": "Texterkennung üben",
+        "Compare OCR controls": "OCR-Kontrollen vergleichen",
         "You chose a folder. Switch the recording type to image-set or choose a video file.":
             "Sie haben einen Ordner gewählt. Stellen Sie den Aufnahmetyp auf Bilderordner um oder wählen Sie eine Videodatei.",
         "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":
@@ -118,6 +120,8 @@ _LABELS = {
             "Öffnen Sie Hilfe > Systemprüfung oder Export Support Bundle. Prüfen Sie die Diagnosedaten vor der Weitergabe. Der Troubleshooting guide im Hilfemenü erklärt mögliche Lösungen.",
     },
     "pt": {
+        "Practice reading text (OCR)": "Praticar OCR",
+        "Compare OCR controls": "Comparar controles de OCR",
         "You chose a folder. Switch the recording type to image-set or choose a video file.":
             "Você escolheu uma pasta. Mude o tipo de gravação para Pasta de imagens ou escolha um arquivo de vídeo.",
         "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":
@@ -190,6 +194,8 @@ _LABELS = {
         "Export Review Bundle": "Exportar pacote de revisão", "System Check": "Verificação do sistema",
     },
     "fr": {
+        "Practice reading text (OCR)": "Essayer la reconnaissance de texte",
+        "Compare OCR controls": "Comparer les témoins OCR",
         "You chose a folder. Switch the recording type to image-set or choose a video file.":
             "Vous avez choisi un dossier. Sélectionnez Dossier d’images comme type d’enregistrement ou choisissez un fichier vidéo.",
         "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":
@@ -262,6 +268,8 @@ _LABELS = {
         "Export Review Bundle": "Exporter le dossier d’examen", "System Check": "Vérification du système",
     },
     "es": {
+        "Practice reading text (OCR)": "Practicar OCR",
+        "Compare OCR controls": "Comparar controles de OCR",
         "You chose a folder. Switch the recording type to image-set or choose a video file.":
             "Elegiste una carpeta. Cambia el tipo de grabación a Carpeta de imágenes o elige un archivo de video.",
         "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":
@@ -335,6 +343,8 @@ _LABELS = {
         "Export Support Bundle": "Exportar diagnóstico", "OCR reference fonts…": "Fuentes de referencia para OCR…",
     },
     "ar": {
+        "Practice reading text (OCR)": "تجربة التعرف على النص",
+        "Compare OCR controls": "مقارنة عينات التعرف على النص",
         "You chose a folder. Switch the recording type to image-set or choose a video file.":
             "اخترت مجلدًا. غيّر نوع التسجيل إلى مجلد صور أو اختر ملف فيديو.",
         "Choose an image folder or a supported image. For a video file, switch the recording type to Video.":

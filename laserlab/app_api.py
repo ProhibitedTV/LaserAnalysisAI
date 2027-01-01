@@ -49,7 +49,7 @@ def _new_practice_experiment(experiment_base: Path):
         yield experiment_dir
     except Exception:
         cleanup_target = experiment_dir.resolve()
-        if cleanup_target.parent != base.parent or not cleanup_target.name.startswith(base.name + "-"):
+        if cleanup_target != experiment_dir or cleanup_target.parent != base.parent:
             raise RuntimeError("Practice folder location changed; it was left untouched for review.")
         shutil.rmtree(cleanup_target)
         raise
@@ -114,29 +114,46 @@ def run_review_controls(experiment_base: Path) -> dict[str, Any]:
         return {"experiment_dir": str(experiment_dir), "run": run}
 
 
-def load_review_control_pair(experiment_dir: Path) -> list[dict[str, Any]]:
+def load_review_control_pair(experiment_dir: Path, *, expected_run_id: str | None = None) -> list[dict[str, Any]]:
     """Read the same time and processing variant from both unblinded practice clips."""
-    experiment_dir = Path(experiment_dir)
+    experiment_dir = Path(experiment_dir).resolve()
+    if (experiment_dir / "manifest.json").is_symlink():
+        return []
     manifest = load_manifest(experiment_dir)
     if (manifest.get("experiment_purpose") != "demo"
             or manifest.get("practice_kind") != "matched_ocr_controls"
+            or not isinstance(manifest.get("outputs"), dict)
             or manifest.get("outputs", {}).get("review_state") != "unblinded"):
         return []
-    run = load_json(latest_run_dir(experiment_dir, manifest) / "results.json")
-    if run.get("review_state", {}).get("unblinded") is not True:
+    run_dir = latest_run_dir(experiment_dir, manifest)
+    results = run_dir / "results.json"
+    if results.is_symlink() or (expected_run_id is not None and expected_run_id != run_dir.name):
+        return []
+    run = load_json(results)
+    if (not isinstance(run, dict) or run.get("run_id") != run_dir.name
+            or not manifest.get("experiment_id") or run.get("experiment_id") != manifest["experiment_id"]
+            or not isinstance(run.get("review_state"), dict) or run["review_state"].get("unblinded") is not True
+            or not isinstance(run.get("results"), list)):
         return []
     roles = ("synthetic_positive", "synthetic_negative")
     matched: dict[str, dict[str, dict[str, Any]]] = {role: {} for role in roles}
     for frame in run["results"]:
+        if not isinstance(frame, dict):
+            return []
         role = frame.get("unblinded_label")
         variant = frame.get("preprocessing_variant")
-        if role in matched and frame.get("timestamp_ms") == 1000 and isinstance(variant, str):
+        if isinstance(role, str) and role in matched and frame.get("timestamp_ms") == 1000 and isinstance(variant, str):
+            if variant in matched[role]:
+                return []
             matched[role][variant] = frame
     common = set(matched[roles[0]]) & set(matched[roles[1]])
     if not common:
         return []
     variant = "grayscale" if "grayscale" in common else min(common)
-    return [matched[role][variant] for role in roles]
+    pair = [matched[role][variant] for role in roles]
+    if not pair[0].get("preprocessing_hash") or pair[0]["preprocessing_hash"] != pair[1].get("preprocessing_hash"):
+        return []
+    return pair
 
 
 def record_replication_plan(experiment_dir: Path, hypothesis_token: str, independent_acquisition: bool,
@@ -489,6 +506,8 @@ def load_latest_report(experiment_dir: Path) -> dict[str, Any]:
     run_dir = latest_run_dir(experiment_dir, manifest)
     results_path = run_dir / "results.json"
     report_path = run_dir / "report.json"
+    if any(path.is_symlink() for path in (results_path, report_path, run_dir / "report.html")):
+        raise ValueError("Saved reports and results must be regular files in the selected run.")
     if not report_path.exists():
         run_record = load_json(results_path)
         report = build_report(experiment_dir, run_dir, run_record)
@@ -524,8 +543,15 @@ def load_latest_report(experiment_dir: Path) -> dict[str, Any]:
             updated["artifacts"] = {**updated["artifacts"],
                                     "report_json": relative_to(view_report, experiment_dir),
                                     "report_html": relative_to(view_html, experiment_dir)}
-            write_json(view_report, updated)
-            write_html_report(view_html, updated)
+            # A restored archive may have links in place of the derived views.
+            # Never write through them to the original analysis or other files.
+            with tempfile.TemporaryDirectory(dir=run_dir) as staging:
+                json_copy = Path(staging) / view_report.name
+                html_copy = Path(staging) / view_html.name
+                write_json(json_copy, updated)
+                write_html_report(html_copy, updated)
+                json_copy.replace(view_report)
+                html_copy.replace(view_html)
         except (OSError, ValueError, KeyError, TypeError):
             if needs_existing_migration:
                 raise

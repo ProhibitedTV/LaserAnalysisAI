@@ -525,6 +525,7 @@ class LabDashboardWindow(QMainWindow):
         banner_layout.addWidget(self.demo_notice, 1)
         self.try_own_button = QPushButton("Try your own footage")
         self.try_own_button.clicked.connect(self.analyze_my_footage)
+        banner_layout.addWidget(self.compare_ocr_controls_button)
         banner_layout.addWidget(self.try_own_button)
         self.demo_banner.setVisible(False)
         central_layout.addWidget(self.demo_banner)
@@ -725,6 +726,10 @@ class LabDashboardWindow(QMainWindow):
         self.home_demo_button = QPushButton("Run bundled demo")
         self.home_demo_button.setObjectName("primaryButton")
         self.home_demo_button.clicked.connect(self.run_fixture_demo)
+        self.home_demo_button.setMinimumWidth(220)
+        intro.addWidget(self.home_demo_button, 0, Qt.AlignHCenter)
+        self.try_ocr_controls_button = QPushButton("Practice reading text (OCR)")
+        self.try_ocr_controls_button.clicked.connect(self.run_ocr_controls)
         self.home_analyze_button = QPushButton("Analyze my footage")
         self.home_analyze_button.clicked.connect(self.analyze_my_footage)
         self.home_open_button = QPushButton("Open existing experiment")
@@ -738,13 +743,10 @@ class LabDashboardWindow(QMainWindow):
         self.setup_toggle = QPushButton("Show experiment setup")
         self.setup_toggle.setCheckable(True)
         self._start_action_grid = action_layout
-        self._start_action_buttons = (self.home_demo_button, self.home_analyze_button, self.home_open_button,
+        self._start_action_buttons = (self.try_ocr_controls_button, self.home_analyze_button, self.home_open_button,
                                      self.home_veilbreak_button, self.home_walkthrough_button, self.setup_toggle)
         self._reflow_start_actions()
         intro.addWidget(actions, 0, Qt.AlignHCenter)
-        self.try_ocr_controls_button = QPushButton("Try OCR controls")
-        self.try_ocr_controls_button.clicked.connect(self.run_ocr_controls)
-        intro.addWidget(self.try_ocr_controls_button, 0, Qt.AlignHCenter)
         layout.addWidget(self.start_panel)
 
         self.reference_bar = QWidget()
@@ -1243,7 +1245,6 @@ class LabDashboardWindow(QMainWindow):
         self.compare_ocr_controls_button.hide()
         state_row.addWidget(self.review_state_label)
         state_row.addStretch(1)
-        state_row.addWidget(self.compare_ocr_controls_button)
         state_row.addWidget(self.font_summary_button)
         state_row.addWidget(self.complete_review_button)
         state_row.addWidget(self.unblind_button)
@@ -1979,6 +1980,7 @@ class LabDashboardWindow(QMainWindow):
             self.is_demo_experiment = manifest.get("experiment_purpose") == "demo"
             self.setup_toggle.setChecked(True)
             self.demo_banner.setVisible(self.is_demo_experiment)
+            self.compare_ocr_controls_button.hide()
             self.latest_report = sealed_report
             for preview in (self.original_preview, self.processed_preview, self.crop_preview):
                 preview.clear()
@@ -2463,54 +2465,21 @@ class LabDashboardWindow(QMainWindow):
                 self._error(str(exc))
 
     def show_ocr_control_pair(self) -> None:
-        if not self.experiment_dir or not self._review_is_unblinded():
+        from .ocr_practice import ControlPairDialog
+
+        report = self.latest_report or {}
+        if not self.experiment_dir or not explicitly_unblinded(report) or not report.get("run_id"):
             return
         try:
-            pair = app_api.load_review_control_pair(self.experiment_dir)
-            if len(pair) != 2:
-                return
+            pair = app_api.load_review_control_pair(self.experiment_dir, expected_run_id=report["run_id"])
             run_dir = latest_run_dir(self.experiment_dir, load_manifest(self.experiment_dir))
-        except (OSError, KeyError, TypeError, ValueError):
+            if len(pair) != 2 or run_dir.name != report["run_id"]:
+                self.status.showMessage("OCR practice changed. Refresh the review before comparing.")
+                return
+        except (OSError, KeyError, TypeError, ValueError, RuntimeError):
             self._error("Could not read the saved OCR practice comparison.")
             return
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Matched OCR practice controls")
-        dialog.resize(735, 445)
-        layout = QVBoxLayout(dialog)
-        summary = QLabel(
-            "Same time (1.000 s) and settings in both clips. A guess on blank speckle is a false "
-            "positive for this practice clip, not hidden text or a measure of real-world accuracy."
-        )
-        summary.setWordWrap(True)
-        layout.addWidget(summary)
-        grid = QGridLayout()
-        for column, (caption, frame) in enumerate(zip(("Known text: TEST 472", "Blank speckle: no text"), pair)):
-            ocr = str(frame.get("ocr", {}).get("text", "")).strip()[:240]
-            heading = QLabel(f"{caption}\nOCR output ({frame['preprocessing_variant']}): {ocr or 'No text returned'}")
-            heading.setTextFormat(Qt.PlainText)
-            heading.setWordWrap(True)
-            grid.addWidget(heading, 0, column)
-            for row, (key, description) in enumerate(
-                (("source_path", "Original frame"), ("processed_path", "Processed frame")), 1
-            ):
-                label = QLabel(description)
-                preview = QLabel(f"{description} unavailable")
-                preview.setAccessibleName(f"{caption}, {description}")
-                try:
-                    root = self.experiment_dir / "frames" if key == "source_path" else run_dir
-                    path = checked_image_artifact(self.experiment_dir, root, frame[key])
-                    if path is not None:
-                        pixmap = QPixmap(str(path))
-                        if not pixmap.isNull():
-                            preview.setPixmap(pixmap.scaled(310, 135, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-                except (OSError, KeyError, TypeError, ValueError, RuntimeError):
-                    pass
-                grid.addWidget(label, row * 2 - 1, column)
-                grid.addWidget(preview, row * 2, column)
-        layout.addLayout(grid)
-        buttons = QDialogButtonBox(QDialogButtonBox.Close, parent=dialog)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
+        dialog = ControlPairDialog(self, self.experiment_dir, run_dir, pair)
         dialog.exec_()
         dialog.deleteLater()
 
@@ -3156,7 +3125,10 @@ class LabDashboardWindow(QMainWindow):
             self._populate_captures(app_api.create_experiment(self.experiment_dir))
         self._jump_to_tab(2)
         self.run_log.append("Review unblinded. Matched-control statistics computed.")
-        self.status.showMessage("Review unblinded")
+        if not self.compare_ocr_controls_button.isHidden():
+            self.status.showMessage("Review unblinded. Choose Compare OCR controls to see both readings.")
+        else:
+            self.status.showMessage("Review unblinded")
 
     def _demo_finished(self, payload: dict[str, Any]) -> None:
         # Switch only after the demo worker succeeds. Do not carry an old
@@ -3221,9 +3193,11 @@ class LabDashboardWindow(QMainWindow):
         summary = report.get("summary", {})
         unblinded = bool(report.get("review_state", {}).get("unblinded", True))
         has_practice_pair = False
-        if unblinded and self.is_demo_experiment and self.experiment_dir:
+        if explicitly_unblinded(report) and self.is_demo_experiment and self.experiment_dir and report.get("run_id"):
             try:
-                has_practice_pair = bool(app_api.load_review_control_pair(self.experiment_dir))
+                has_practice_pair = bool(app_api.load_review_control_pair(
+                    self.experiment_dir, expected_run_id=report["run_id"]
+                ))
             except (OSError, KeyError, TypeError, ValueError):
                 LOGGER.warning("Could not load saved OCR practice pair", exc_info=True)
         self.compare_ocr_controls_button.setVisible(has_practice_pair)

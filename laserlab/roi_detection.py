@@ -237,19 +237,23 @@ def _group_glyph_rows(
     glyphs = sorted(glyphs, key=lambda box: (box[1] + box[3] / 2.0, box[0], box[2], box[3]))
     median_height = float(np.median([box[3] for box in glyphs]))
     rows: list[list[tuple[int, int, int, int]]] = []
+    # On speckle there can be thousands of glyphs. Recompute the medians
+    # only for the row that changed, preserving the first-match ordering.
+    row_stats: list[tuple[float, float]] = []
     for box in glyphs:
         center_y = box[1] + box[3] / 2.0
-        matching = None
-        for row in rows:
-            row_center = float(np.median([item[1] + item[3] / 2.0 for item in row]))
-            row_height = float(np.median([item[3] for item in row]))
+        for index, (row_center, row_height) in enumerate(row_stats):
             if abs(center_y - row_center) <= max(4.0, 0.7 * max(median_height, row_height)):
-                matching = row
+                row = rows[index]
+                row.append(box)
+                row_stats[index] = (
+                    float(np.median([item[1] + item[3] / 2.0 for item in row])),
+                    float(np.median([item[3] for item in row])),
+                )
                 break
-        if matching is None:
-            rows.append([box])
         else:
-            matching.append(box)
+            rows.append([box])
+            row_stats.append((center_y, float(box[3])))
 
     proposals: list[dict[str, Any]] = []
     for row in rows:
