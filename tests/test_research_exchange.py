@@ -13,6 +13,7 @@ from unittest.mock import patch
 from laserlab import __version__, app_api
 from laserlab.artifacts import write_json, directory_fingerprint
 from laserlab.cli import main
+from laserlab.font_ocr import reference_font_identity
 from laserlab.manifest import new_manifest, write_manifest
 from laserlab.research_exchange import prepare_exchange, export_exchange, EXCHANGE_VERSION
 from laserlab.stats import evidence_ladder, summarize_results
@@ -33,6 +34,7 @@ class ExchangeTests(unittest.TestCase):
         self.experiment = self.root / "PRIVATE-experiment"
         self.output = self.root / "exchange.json"
         self.run = synthetic_run(1)
+        self.run["run_id"] = "selected"
         self.run.update(subjective_reports=[{"story": "PRIVATE story"}], review_annotations={"name": "PRIVATE reviewer"},
                         review_session={"complete": True}, laserlab_version="0.8.2")
         self.run["analysis_configuration"]["ocr_engines"] = [["PRIVATE engine path", "PRIVATE key", True]]
@@ -56,6 +58,53 @@ class ExchangeTests(unittest.TestCase):
         return export_exchange(self.experiment, self.output, expected_snapshot=preview["_snapshot_sha256"],
                                privacy_acknowledged=True, **options)
 
+    def test_cli_preview_ignores_malformed_community_reference_metadata(self):
+        valid = self.manifest["external_dataset_references"][0]
+        for linked, expected in (
+            ([{**valid, "record_type": ["PRIVATE malformed"]}, valid],
+             [{"source": "veilbreak", "record_type": "protocol", "record_id": 7}]),
+            (None, []),
+            ({"record_type": "PRIVATE malformed"}, []),
+        ):
+            with self.subTest(linked=linked):
+                self.manifest["external_dataset_references"] = linked
+                self.save()
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+                self.assertEqual(prepare_exchange(self.experiment)["_reference_choices"], expected)
+                self.assertEqual(json.loads(output.getvalue())["document"]["community_references"], [])
+                self.assertNotIn("PRIVATE", output.getvalue())
+
+    def test_cli_preview_omits_out_of_range_numeric_metadata(self):
+        capture = self.run["results"][0]
+        capture.setdefault("capture_metadata", {}).update(
+            wavelength_nm=10**400, projection_distance_meters=1.5,
+        )
+        self.save()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+        setup = json.loads(output.getvalue())["document"]["captures"][0]["reported_setup"]
+        self.assertIsNone(setup["wavelength_nm"])
+        self.assertEqual(setup["projection_distance_meters"], 1.5)
+        self.assertNotIn(str(10**400), output.getvalue())
+
+    def test_cli_preview_does_not_infer_detectors_from_malformed_metadata(self):
+        for stored, expected in (
+            (42, []),
+            ({"ocr": False, "PRIVATE method": True}, []),
+            (["ocr", "ocr", ["PRIVATE method"]], ["ocr"]),
+        ):
+            with self.subTest(stored=stored):
+                self.run["analysis_configuration"]["detectors"] = stored
+                self.save()
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+                self.assertEqual(json.loads(output.getvalue())["document"]["method"]["detectors"], expected)
+                self.assertNotIn("PRIVATE", output.getvalue())
+
     def test_default_document_is_allow_listed_and_source_artifacts_are_preserved(self):
         files = list(self.experiment.rglob("*.json"))
         before = directory_fingerprint(files)
@@ -76,6 +125,115 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(document["captures"][0]["sampling"]["frame_interval"], 5)
         self.assertIsNone(document["findings"]["candidate_fdr"])
         self.assertEqual(before, directory_fingerprint(files))
+
+    def test_cli_exchange_keeps_reviewed_font_pins_and_counts_without_raw_attempt_data(self):
+        refs = [reference_font_identity(key) for key in ("oracle", "classic")]
+        self.run["font_ocr_provenance"] = {
+            "schema_version": 1, "selected_references": [{**ref, "path": "PRIVATE path"} for ref in refs],
+        }
+        first_laser = next(record for record in self.run["results"]
+                           if record["unblinded_label"] == "laser")
+        first_control = next(record for record in self.run["results"]
+                             if record["unblinded_label"] == "matched_control")
+        first_laser["ocr_attempts"] = [
+            {**refs[0], "available": True, "text": "PRIVATE glyph"},
+            {**refs[1], "available": True, "text": None},
+        ]
+        first_control["ocr_attempts"] = [
+            {**refs[0], "available": False, "failure_reason": "PRIVATE local diagnostic"},
+        ]
+        self.save()
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+        preview = json.loads(output.getvalue())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["exchange", "export", "--experiment", str(self.experiment), "--output", str(self.output),
+                                   "--review-token", preview["review_token"], "--acknowledge-privacy"]), 0)
+        encoded = self.output.read_text()
+        exported = json.loads(encoded)
+        self.assertEqual(exported, preview["document"])
+        summary = exported["font_comparison"]
+        self.assertEqual(summary["selected_references"], refs)
+        self.assertEqual(summary["status"], "descriptive")
+        rows = {(row["variant"], row["source_class"]): row for row in summary["rows"]}
+        self.assertEqual(rows["oracle", "empirical_laser"]["possible_match"], 1)
+        self.assertEqual(rows["classic", "empirical_laser"]["abstained"], 1)
+        self.assertEqual(rows["oracle", "declared_matched_control"]["unavailable"], 1)
+        self.assertGreater(rows["classic", "declared_matched_control"]["observations_without_attempt"], 0)
+        self.assertEqual(rows["oracle", "generated_null"]["possible_match"], 0)
+        self.assertNotIn("PRIVATE", encoded)
+        self.assertNotIn("ocr_attempts", encoded)
+        self.assertFalse(exported["privacy"]["source_hashes_included"])
+
+    def test_missing_disabled_and_mismatched_font_provenance_are_distinct(self):
+        def comparison():
+            self.save()
+            return prepare_exchange(self.experiment)["document"]["font_comparison"]
+
+        self.assertEqual(comparison()["status"], "selection_not_recorded")
+        provenance = {"schema_version": 1, "selected_references": []}
+        self.run["font_ocr_provenance"] = provenance
+        self.assertEqual(comparison()["status"], "not_selected")
+        ref = reference_font_identity("oracle")
+        for bad in ([{**ref, "expected_font_sha256": "0" * 64}],
+                    [{**ref, "engine_version": "PRIVATE local build"}], [ref, ref]):
+            provenance["selected_references"] = bad
+            self.assertEqual(comparison(), {"status": "reference_metadata_unverified"})
+        provenance["selected_references"] = [ref]
+        for attempts in ([{**ref, "engine_version": "PRIVATE other matcher"}], [None],
+                         [{"engine_id": ["PRIVATE malformed"]}]):
+            self.run["results"][0]["ocr_attempts"] = attempts
+            self.assertEqual(comparison(), {"status": "reference_metadata_unverified"})
+
+    def test_exchange_does_not_silently_drop_unselected_template_attempts(self):
+        oracle = reference_font_identity("oracle")
+        classic = reference_font_identity("classic")
+        self.run["font_ocr_provenance"] = {
+            "schema_version": 1, "selected_references": [oracle],
+        }
+        self.run["results"][0]["ocr_attempts"] = [
+            {**oracle, "available": True, "text": None},
+            {"engine_id": "pytesseract", "engine_version": "not audited for fonts", "text": "PRIVATE"},
+        ]
+        self.save()
+        draft = prepare_exchange(self.experiment)["document"]["font_comparison"]
+        self.assertEqual(draft["selected_references"], [oracle])
+        self.assertEqual(draft["status"], "descriptive")
+
+        for refs, unexpected in (([oracle], classic), ([], oracle)):
+            with self.subTest(selected=refs):
+                self.run["font_ocr_provenance"]["selected_references"] = refs
+                self.run["results"][0]["ocr_attempts"] = [{**unexpected, "text": "PRIVATE"}]
+                self.save()
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+                preview = json.loads(output.getvalue())
+                self.assertEqual(preview["document"]["font_comparison"],
+                                 {"status": "reference_metadata_unverified"})
+                self.assertNotIn("PRIVATE", output.getvalue())
+
+    def test_cli_exchange_withholds_counts_for_invalid_saved_template_outcomes(self):
+        oracle = reference_font_identity("oracle")
+        self.run["font_ocr_provenance"] = {
+            "schema_version": 1, "selected_references": [oracle],
+        }
+        for fields in (
+            {"available": True, "text": {"nested": "PRIVATE"}},
+            {"available": True},
+            {"available": "true", "text": "PRIVATE"},
+            {"available": True, "failure_reason": ["PRIVATE"], "text": None},
+        ):
+            with self.subTest(fields=fields):
+                self.run["results"][0]["ocr_attempts"] = [{**oracle, **fields}]
+                self.save()
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 0)
+                summary = json.loads(output.getvalue())["document"]
+                self.assertEqual(summary["font_comparison"], {"status": "attempt_metadata_unverified"})
+                self.assertNotIn("PRIVATE", output.getvalue())
 
     def test_hashes_and_one_linked_reference_require_explicit_selection(self):
         reference = {"source": "veilbreak", "record_type": "protocol", "record_id": 7}
@@ -111,6 +269,17 @@ class ExchangeTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "fresh preview"):
                     self.export(preview)
                 self.assertFalse(self.output.exists())
+
+    def test_cli_refuses_a_saved_record_that_belongs_to_another_run(self):
+        self.run["run_id"] = "PRIVATE unrelated run"
+        self.save()
+        output, errors = io.StringIO(), io.StringIO()
+        with redirect_stdout(output), redirect_stderr(errors):
+            self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment)]), 2)
+        self.assertEqual(output.getvalue(), "")
+        self.assertIn("do not match the selected run", errors.getvalue())
+        self.assertNotIn("PRIVATE", errors.getvalue())
+        self.assertFalse(self.output.exists())
 
     def test_existing_destination_is_preserved(self):
         self.output.write_text("unrelated existing work")
@@ -157,6 +326,7 @@ class ExchangeTests(unittest.TestCase):
                 self.assertIsNone(findings["permutation_p_value"])
             self.assertIsNone(findings["candidate_fdr"])
         self.run = synthetic_run(1)
+        self.run["run_id"] = "selected"
         self.run["pre_run_quality"] = {"status": "mismatch", "requires_exploratory": True}
         self.save()
         document = prepare_exchange(self.experiment)["document"]
@@ -209,6 +379,28 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(json.loads(self.output.read_text()), preview["document"])
         with redirect_stderr(io.StringIO()):
             self.assertEqual(main(["exchange", "preview", "--experiment", str(self.experiment), "--reference-id", "7"]), 2)
+
+    def test_cli_review_token_cannot_authorize_a_different_linked_reference(self):
+        self.manifest["external_dataset_references"].append(
+            {"source": "veilbreak", "record_type": "protocol", "record_id": 8, "title": "PRIVATE alternate"}
+        )
+        self.save()
+        flags = ["--experiment", str(self.experiment), "--reference-kind", "protocol", "--include-source-hashes"]
+        messages = io.StringIO()
+        with redirect_stdout(messages):
+            self.assertEqual(main(["exchange", "preview", *flags, "--reference-id", "7"]), 0)
+        approved = json.loads(messages.getvalue())
+        export_flags = ["--output", str(self.output), "--review-token", approved["review_token"], "--acknowledge-privacy"]
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            self.assertEqual(main(["exchange", "export", *flags, *export_flags, "--reference-id", "8"]), 2)
+        self.assertIn("options changed", errors.getvalue())
+        self.assertFalse(self.output.exists())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["exchange", "export", *flags, *export_flags, "--reference-id", "7"]), 0)
+        exported = self.output.read_text(encoding="utf-8")
+        self.assertEqual(json.loads(exported), approved["document"])
+        self.assertNotIn("PRIVATE", exported)
 
     def test_shared_threshold_constants_preserve_existing_boundary_behavior(self):
         for difference, p_value, expected in ((.02, .01, "no signal"), (.020001, .05, "above-control candidate"),
