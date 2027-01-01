@@ -18,6 +18,20 @@ from laserlab.manifest import load_manifest
 
 
 class GuidedControlsTests(unittest.TestCase):
+    def test_review_keeps_unscored_ocr_visible_in_a_narrow_table(self):
+        self.app = QApplication.instance() or QApplication([])
+        window = LabDashboardWindow(preferences={})
+        self.addCleanup(window.close)
+        candidate = {"blind_id": "B000001", "primary_metric_measurement": {"status": "unscored"}}
+        table = window.candidate_table
+        table.resize(365, 220)
+        for revealed in (False, True):
+            window._populate_candidate_table({"top_candidates": [candidate]}, revealed)
+            self.app.processEvents()
+            score = 2 if revealed else 1
+            self.assertEqual(table.item(0, score).text(), "Unscored OCR")
+            self.assertGreater(table.columnWidth(score), table.fontMetrics().horizontalAdvance("Unscored OCR"))
+
     def test_ocr_readings_distinguish_missing_failed_empty_and_false_positive(self):
         for ocr, blank, expected in (
             ({"available": False, "reason": "PRIVATE", "text": ""}, True, "Tesseract unavailable"),

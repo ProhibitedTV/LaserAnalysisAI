@@ -14,6 +14,7 @@ def smoke_first_run() -> None:
 
     from .confirmation import ConfirmationDialog
     from .lab_dashboard import LabDashboardWindow
+    from .system_check import SystemCheckDialog
     from .walkthrough import WalkthroughDialog
 
     class PracticeWindow(LabDashboardWindow):
@@ -49,6 +50,20 @@ def smoke_first_run() -> None:
         window.home_walkthrough_button.click()
         if guide_seen != [True]:
             raise RuntimeError("The first-run guide did not open correctly")
+        system_check = []
+
+        def check_desktop_runtime() -> None:
+            dialog = app.activeModalWidget()
+            if isinstance(dialog, SystemCheckDialog):
+                system_check.append("PyQt5: available 5." in dialog.details.toPlainText())
+                dialog.close_button.click()
+            elif dialog:
+                dialog.reject()
+
+        QTimer.singleShot(0, check_desktop_runtime)
+        window.system_check_action.trigger()
+        if system_check != [True]:
+            raise RuntimeError("The desktop System Check could not identify its PyQt5 runtime")
         window.home_demo_button.click()
         deadline = monotonic() + 100
         while window.worker is not None:

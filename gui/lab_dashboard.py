@@ -13,6 +13,7 @@ from typing import Any, Callable
 from PyQt5.QtCore import QLocale, QThread, Qt, QUrl, pyqtSignal
 from PyQt5.QtGui import QCloseEvent, QDesktopServices, QFont, QFontDatabase, QPixmap
 from PyQt5.QtWidgets import (
+    QAbstractItemView,
     QAction,
     QActionGroup,
     QApplication,
@@ -1324,7 +1325,8 @@ class LabDashboardWindow(QMainWindow):
         splitter = QSplitter(Qt.Horizontal)
         self.candidate_table = QTableWidget(0, 7)
         self.candidate_table.setHorizontalHeaderLabels(["Blind ID", "Score", "Persist", "Variant", "OCR", "Review", "Processed"])
-        self.candidate_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.candidate_table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        self.candidate_table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.candidate_table.verticalHeader().setVisible(False)
         self.candidate_table.setSortingEnabled(True)
         self.candidate_table.itemSelectionChanged.connect(self.show_selected_candidate)
@@ -3265,6 +3267,15 @@ class LabDashboardWindow(QMainWindow):
             headers = ["Blind ID", "Score", "Persist", "Variant", "OCR", "Review", "Processed"]
         self.candidate_table.setColumnCount(len(headers))
         self.candidate_table.setHorizontalHeaderLabels(headers)
+        # Keep the blind ID, role and measurement readable in the narrow
+        # review pane. Scroll long paths and notes instead of squeezing scores.
+        metrics = self.candidate_table.fontMetrics()
+        samples = {"Blind ID": "B000000", "Score": "Unscored OCR", "Role": "Synthetic negative calibration",
+                   "Persist": "0.000000", "Variant": "grayscale", "q": "n/a"}
+        for column, name in enumerate(headers):
+            width = max(metrics.horizontalAdvance(name) + 36,
+                        metrics.horizontalAdvance(samples.get(name, "M" * 12)) + 16)
+            self.candidate_table.setColumnWidth(column, width)
         self.candidate_table.setRowCount(len(candidates))
         for row, candidate in enumerate(candidates):
             common = [

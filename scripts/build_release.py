@@ -267,7 +267,9 @@ def _pyinstaller_command(
     if identity_file is not None:
         command.extend(["--add-data", f"{identity_file}{os.pathsep}."])
     if windowed:
-        command.append("--windowed")
+        # Qt's binary hooks do not include the distribution metadata queried
+        # by System Check. Only the desktop package ships the Qt runtime.
+        command.extend(["--windowed", "--copy-metadata", "PyQt5"])
     command.append(str(ROOT / launcher))
     return command
 
