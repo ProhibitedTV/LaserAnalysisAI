@@ -3631,7 +3631,8 @@ def main(*, smoke: bool = False) -> int:
     if smoke:
         os.environ["QT_QPA_PLATFORM"] = "offscreen"
     configure_logging()
-    app = QApplication([])
+    # X11 reads argv[0] when creating the first window. An empty list can crash Qt.
+    app = QApplication(["LaserLab"])
     window = LabDashboardWindow(preferences={} if smoke else None)
     window.show()
     if smoke:
