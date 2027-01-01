@@ -28,7 +28,7 @@ class CatalogCacheError(VeilbreakError):
     pass
 
 
-def _canonical_record(record: dict[str, Any], kind: str) -> dict[str, Any]:
+def canonical_public_record(record: dict[str, Any], kind: str) -> dict[str, Any]:
     if (not isinstance(record, dict) or record.get("source") != "veilbreak"
             or record.get("record_type") != kind[:-1] or type(record.get("record_id")) is not int
             or record["record_id"] < 1):
@@ -80,7 +80,7 @@ class CatalogCache:
     def save(self, kind: str, records: list[dict[str, Any]], provenance: dict[str, Any]) -> None:
         path = self._path(kind)
         provenance = validated_catalog_provenance(provenance)
-        rows = [_canonical_record(record, kind) for record in records]
+        rows = [canonical_public_record(record, kind) for record in records]
         payload = {"schema_version": CACHE_VERSION, "kind": kind, "provenance": provenance,
                    "records": rows, "records_sha256": sha256_json(rows)}
         encoded = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False).encode("utf-8")
@@ -112,7 +112,7 @@ class CatalogCache:
             if not isinstance(rows, list) or payload["records_sha256"] != sha256_json(rows):
                 raise ValueError
             provenance = validated_catalog_provenance(payload["provenance"], now=now)
-            rows = [_canonical_record(record, kind) for record in rows]
+            rows = [canonical_public_record(record, kind) for record in rows]
         except FileNotFoundError as exc:
             raise CatalogCacheError("No saved catalog is available. Opt in and explicitly refresh the public catalog first.") from exc
         except (KeyError, TypeError, AttributeError, ValueError, UnicodeError) as exc:
@@ -134,14 +134,20 @@ def _view(records: list[dict[str, Any]], provenance: dict[str, Any], status: str
             "provenance": dict(provenance), "cache_status": status}
 
 
+def live_provenance() -> dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    return validated_catalog_provenance({
+        "origin": "live", "source_endpoint": MCP_ENDPOINT,
+        "retrieved_at": now.isoformat(), "expires_at": (now + CATALOG_TTL).isoformat(),
+    })
+
+
 def refresh_catalog(kind: str, *, cache_enabled: bool = False, cache: CatalogCache | None = None,
                     client=None) -> dict[str, Any]:
     if type(cache_enabled) is not bool:
         raise ValueError("Catalog saving requires an explicit boolean choice.")
     records = browse_public(kind, client=client)
-    now = datetime.now(timezone.utc)
-    provenance = validated_catalog_provenance({"origin": "live", "source_endpoint": MCP_ENDPOINT,
-                                              "retrieved_at": now.isoformat(), "expires_at": (now + CATALOG_TTL).isoformat()})
+    provenance = live_provenance()
     status = "disabled"
     if cache_enabled:
         try:

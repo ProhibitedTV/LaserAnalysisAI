@@ -196,10 +196,14 @@ def safe_public_record(record: Mapping[str, Any], kind: str) -> dict[str, Any]:
     if kind not in _TOOLS:
         raise ValueError("Record type must be protocols or experiments.")
     identifier = record.get("id")
-    if isinstance(identifier, bool) or not str(identifier).isdigit() or int(identifier) <= 0:
+    if (isinstance(identifier, bool) or not str(identifier).isascii() or not str(identifier).isdigit()
+            or len(str(identifier)) > 16 or not 0 < int(identifier) < 2**53):
         raise VeilbreakError("Veilbreak record has no valid numeric ID.")
     identifier = int(identifier)
-    title = str(record.get("title") or f"Veilbreak {kind[:-1]} #{identifier}")[:160]
+    title = record.get("title")
+    if title is not None and not isinstance(title, str):
+        raise VeilbreakError("Veilbreak returned an invalid public title.")
+    title = (title or f"Veilbreak {kind[:-1]} #{identifier}")[:160]
     optical_keys = (
         "laser_wavelength_nm", "wavelength_nm", "laser_power", "rated_power_mw",
         "laser_class", "laser_class_label", "projection_distance", "projection_distance_ft",
@@ -216,6 +220,18 @@ def safe_public_record(record: Mapping[str, Any], kind: str) -> dict[str, Any]:
                 source[key] = candidate[key]
                 origins[key] = prefix + key
                 break
+    # Never stringify nested questionnaires or arbitrary objects as public text.
+    for key, value in source.items():
+        if key in ("equipment", "tags") and isinstance(value, list) and all(isinstance(v, str) for v in value):
+            if key == "equipment":
+                source[key] = ", ".join(value)
+            continue
+        if key == "equipment" and isinstance(value, Mapping):
+            source[key] = {name: item for name, item in value.items()
+                           if name in ("laser", "camera", "mount", "diffraction_optic") and isinstance(item, str)}
+            continue
+        if type(value) not in (str, int, float):
+            raise VeilbreakError("Veilbreak returned invalid optical metadata.")
     # Veilbreak's published schema calls this field laser_wavelength, while
     # LaserLab's normalizer expects wavelength_nm or laser_wavelength_nm.
     if "laser_wavelength" in source and not any(
@@ -343,7 +359,7 @@ def read_public_record(kind: str, record_id: int, *,
     """Get one published record by numeric ID, reducing it to safe metadata."""
     if kind not in _TOOLS:
         raise ValueError("Record type must be protocols or experiments.")
-    if type(record_id) is not int or record_id < 1:
+    if type(record_id) is not int or not 0 < record_id < 2**53:
         raise ValueError("Record ID must be a positive integer.")
     payload = (client or VeilbreakClient()).call(_TOOLS[kind][1], {"id": record_id})
     entries = _records(payload, kind)

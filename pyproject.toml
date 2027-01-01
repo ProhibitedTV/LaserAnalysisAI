@@ -12,7 +12,8 @@ dependencies = [
   "matplotlib>=3.8,<4",
   "pytesseract>=0.3.10,<0.4",
   "Pillow>=10,<13",
-  "PyQt5>=5.15,<6",
+  "PyQt5==5.15.11; sys_platform == 'linux'",
+  "PyQt5>=5.15,<6; sys_platform != 'linux'",
   "python-dotenv>=1,<2",
 ]
 

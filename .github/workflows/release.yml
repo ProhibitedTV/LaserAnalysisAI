@@ -127,6 +127,7 @@ jobs:
           docker run --rm --network none --user "$(id -u):$(id -g)" \
             -v "$PWD:/workspace" -e GITHUB_REF -e HOME=/tmp laserlab-builder bash -ec '
               test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.36"
+              python -m pip check
               python -c "import cv2; print(cv2.getBuildInformation(), flush=True)"
               python laserlab_launcher.py --smoke-demo
               python scripts/build_release.py --output-dir dist --target linux-x86_64

@@ -62,7 +62,18 @@ then choose the desired references under **Appearance > OCR reference fonts…**
 The wordmark font menu does not enable comparisons, and optional English
 Tesseract remains separate. See the [specific-font field check](docs/field-test/font-subsets.md).
 
-## What's new in v0.11.0
+## What's new in v0.11.1
+
+- Linux x86-64 builds now target glibc 2.36 and use PyQt5 5.15.11 to fix
+  a crash while opening the first X11 window on Debian 12.
+  Use the whole new ZIP if an older build reports missing `GLIBC_2.38`.
+  Keep system libraries intact. A graphical session and the
+  [desktop libraries](docs/release_qualification.md#linux-desktop) are required for the GUI.
+- In **Export > Show community data tools > Check linked reference**, choose
+  a Veilbreak link and confirm the public lookup. Review the changed fields
+  before updating the local reference. Cancel to leave the experiment untouched.
+
+## v0.11.0 highlights
 
 - Choose **Practice reading text (OCR)** to try two generated clips offline.
   Complete the review and reveal the sources to compare a known phrase with
