@@ -13,6 +13,7 @@ from typing import Any, Callable
 from PyQt5.QtCore import QLocale, QThread, Qt, QUrl, pyqtSignal
 from PyQt5.QtGui import QCloseEvent, QDesktopServices, QFont, QFontDatabase, QPixmap
 from PyQt5.QtWidgets import (
+    QAbstractItemView,
     QAction,
     QActionGroup,
     QApplication,
@@ -519,12 +520,13 @@ class LabDashboardWindow(QMainWindow):
         self.demo_banner = QWidget()
         banner_layout = QHBoxLayout(self.demo_banner)
         self.demo_notice = QLabel(
-            "Practice demo: public sample clips are not a matched scientific experiment."
+            "Practice demo: these samples cannot establish findings about real footage."
         )
         self.demo_notice.setWordWrap(True)
         banner_layout.addWidget(self.demo_notice, 1)
         self.try_own_button = QPushButton("Try your own footage")
         self.try_own_button.clicked.connect(self.analyze_my_footage)
+        banner_layout.addWidget(self.compare_ocr_controls_button)
         banner_layout.addWidget(self.try_own_button)
         self.demo_banner.setVisible(False)
         central_layout.addWidget(self.demo_banner)
@@ -554,6 +556,8 @@ class LabDashboardWindow(QMainWindow):
         """Use the same plain-language help for hover and assistive tools."""
         for key, english in (
             ("home_demo_button", "Try the app with included sample clips. It does not use your recordings."),
+            ("try_ocr_controls_button", "Practice reading text with two locally generated clips. One contains text and the other only speckle. No uploads or personal files."),
+            ("compare_ocr_controls_button", "After revealing the sources, compare the same frame and processing settings in both practice clips."),
             ("home_analyze_button", "Set up an experiment using a video or a folder of images on this device."),
             ("home_open_button", "Open a folder that already contains a saved LaserLab experiment."),
             ("home_walkthrough_button", "See a short explanation of the steps from setup to results."),
@@ -723,6 +727,10 @@ class LabDashboardWindow(QMainWindow):
         self.home_demo_button = QPushButton("Run bundled demo")
         self.home_demo_button.setObjectName("primaryButton")
         self.home_demo_button.clicked.connect(self.run_fixture_demo)
+        self.home_demo_button.setMinimumWidth(220)
+        intro.addWidget(self.home_demo_button, 0, Qt.AlignHCenter)
+        self.try_ocr_controls_button = QPushButton("Practice reading text (OCR)")
+        self.try_ocr_controls_button.clicked.connect(self.run_ocr_controls)
         self.home_analyze_button = QPushButton("Analyze my footage")
         self.home_analyze_button.clicked.connect(self.analyze_my_footage)
         self.home_open_button = QPushButton("Open existing experiment")
@@ -736,7 +744,7 @@ class LabDashboardWindow(QMainWindow):
         self.setup_toggle = QPushButton("Show experiment setup")
         self.setup_toggle.setCheckable(True)
         self._start_action_grid = action_layout
-        self._start_action_buttons = (self.home_demo_button, self.home_analyze_button, self.home_open_button,
+        self._start_action_buttons = (self.try_ocr_controls_button, self.home_analyze_button, self.home_open_button,
                                      self.home_veilbreak_button, self.home_walkthrough_button, self.setup_toggle)
         self._reflow_start_actions()
         intro.addWidget(actions, 0, Qt.AlignHCenter)
@@ -1233,6 +1241,9 @@ class LabDashboardWindow(QMainWindow):
         self.font_summary_button.hide()
         self.font_summary_button.setEnabled(False)
         self.font_summary_button.clicked.connect(self.show_font_comparison_summary)
+        self.compare_ocr_controls_button = QPushButton("Compare OCR controls")
+        self.compare_ocr_controls_button.clicked.connect(self.show_ocr_control_pair)
+        self.compare_ocr_controls_button.hide()
         state_row.addWidget(self.review_state_label)
         state_row.addStretch(1)
         state_row.addWidget(self.font_summary_button)
@@ -1314,7 +1325,8 @@ class LabDashboardWindow(QMainWindow):
         splitter = QSplitter(Qt.Horizontal)
         self.candidate_table = QTableWidget(0, 7)
         self.candidate_table.setHorizontalHeaderLabels(["Blind ID", "Score", "Persist", "Variant", "OCR", "Review", "Processed"])
-        self.candidate_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.candidate_table.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
+        self.candidate_table.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.candidate_table.verticalHeader().setVisible(False)
         self.candidate_table.setSortingEnabled(True)
         self.candidate_table.itemSelectionChanged.connect(self.show_selected_candidate)
@@ -1970,6 +1982,7 @@ class LabDashboardWindow(QMainWindow):
             self.is_demo_experiment = manifest.get("experiment_purpose") == "demo"
             self.setup_toggle.setChecked(True)
             self.demo_banner.setVisible(self.is_demo_experiment)
+            self.compare_ocr_controls_button.hide()
             self.latest_report = sealed_report
             for preview in (self.original_preview, self.processed_preview, self.crop_preview):
                 preview.clear()
@@ -2065,6 +2078,9 @@ class LabDashboardWindow(QMainWindow):
         self._open_existing_path(experiment_dir)
 
     def show_system_check(self) -> None:
+        from laserlab.diagnostics import build_info_lines
+        from .system_check import SystemCheckDialog
+
         try:
             record = collect_diagnostics(self.experiment_dir)
             runtime = record.get("runtime", {})
@@ -2077,11 +2093,9 @@ class LabDashboardWindow(QMainWindow):
                 f"Packaged app: {'yes' if runtime.get('frozen') else 'no'}",
             ]
             identity = runtime.get("build_identity")
+            build_details = build_info_lines(record.get("laserlab_version", "unknown"), identity)
             if identity:
-                lines.extend([
-                    f"Build: {identity['build_channel']} / {identity['target']}",
-                    f"Source revision: {identity['source_revision']}",
-                ])
+                lines.extend(build_details[1:])
             elif runtime.get("frozen"):
                 lines.append("Build identity: not embedded or unavailable")
             lines.extend(["", "Core dependencies:"])
@@ -2106,7 +2120,7 @@ class LabDashboardWindow(QMainWindow):
                     "No telemetry or uploads were performed.",
                 ]
             )
-            QMessageBox.information(self, "LaserLab System Check", "\n".join(lines))
+            SystemCheckDialog("\n".join(lines), "\n".join(build_details), self).exec_()
         except Exception as exc:
             LOGGER.exception("System check failed")
             self._error(f"System check failed: {exc}")
@@ -2422,6 +2436,22 @@ class LabDashboardWindow(QMainWindow):
         self._run_worker(localized_label(self.language, "Running the demo. This may take a few minutes."),
                          task, self._demo_finished)
 
+    def run_ocr_controls(self) -> None:
+        if self._busy or (self.worker and self.worker.isRunning()):
+            self._error("Wait for the current task before switching experiments.")
+            return
+        base = default_experiments_dir() / "ocr-controls"
+
+        def finished(payload: dict[str, Any]) -> None:
+            self._demo_finished(payload)
+            self.status.showMessage(
+                "OCR practice is ready. Review the frames, complete the review, then unblind."
+            )
+
+        self._run_worker(
+            "Generating local OCR controls", lambda: app_api.run_review_controls(base), finished
+        )
+
     def refresh_review(self, silent: bool = False) -> None:
         if not self.experiment_dir:
             if not silent:
@@ -2435,6 +2465,25 @@ class LabDashboardWindow(QMainWindow):
         except Exception as exc:
             if not silent:
                 self._error(str(exc))
+
+    def show_ocr_control_pair(self) -> None:
+        from .ocr_practice import ControlPairDialog
+
+        report = self.latest_report or {}
+        if not self.experiment_dir or not explicitly_unblinded(report) or not report.get("run_id"):
+            return
+        try:
+            pair = app_api.load_review_control_pair(self.experiment_dir, expected_run_id=report["run_id"])
+            run_dir = latest_run_dir(self.experiment_dir, load_manifest(self.experiment_dir))
+            if len(pair) != 2 or run_dir.name != report["run_id"]:
+                self.status.showMessage("OCR practice changed. Refresh the review before comparing.")
+                return
+        except (OSError, KeyError, TypeError, ValueError, RuntimeError):
+            self._error("Could not read the saved OCR practice comparison.")
+            return
+        dialog = ControlPairDialog(self, self.experiment_dir, run_dir, pair)
+        dialog.exec_()
+        dialog.deleteLater()
 
     def show_font_comparison_summary(self) -> None:
         content = _unblinded_font_summary_html(self.latest_report)
@@ -3078,7 +3127,10 @@ class LabDashboardWindow(QMainWindow):
             self._populate_captures(app_api.create_experiment(self.experiment_dir))
         self._jump_to_tab(2)
         self.run_log.append("Review unblinded. Matched-control statistics computed.")
-        self.status.showMessage("Review unblinded")
+        if not self.compare_ocr_controls_button.isHidden():
+            self.status.showMessage("Review unblinded. Choose Compare OCR controls to see both readings.")
+        else:
+            self.status.showMessage("Review unblinded")
 
     def _demo_finished(self, payload: dict[str, Any]) -> None:
         # Switch only after the demo worker succeeds. Do not carry an old
@@ -3142,6 +3194,16 @@ class LabDashboardWindow(QMainWindow):
         stats = report.get("aggregate_statistics", {})
         summary = report.get("summary", {})
         unblinded = bool(report.get("review_state", {}).get("unblinded", True))
+        has_practice_pair = False
+        if explicitly_unblinded(report) and self.is_demo_experiment and self.experiment_dir and report.get("run_id"):
+            try:
+                has_practice_pair = bool(app_api.load_review_control_pair(
+                    self.experiment_dir, expected_run_id=report["run_id"]
+                ))
+            except (OSError, KeyError, TypeError, ValueError):
+                LOGGER.warning("Could not load saved OCR practice pair", exc_info=True)
+        self.compare_ocr_controls_button.setVisible(has_practice_pair)
+        self.compare_ocr_controls_button.setEnabled(has_practice_pair and not self._busy)
         has_font_summary = bool(_unblinded_font_summary_html(report))
         self.font_summary_button.setVisible(has_font_summary)
         self.font_summary_button.setEnabled(has_font_summary)
@@ -3179,7 +3241,7 @@ class LabDashboardWindow(QMainWindow):
         self.badges_label.setText(badge_strip_html(report.get("badges", []), appearance=self.appearance))
         interpretation = report.get("interpretation", {})
         self.interpretation_text.setPlainText(
-            ("Practice demo only: these public clips are not matched controls.\n" if self.is_demo_experiment else "")
+            ("Practice demo only: do not use these results as evidence about real footage.\n" if self.is_demo_experiment else "")
             + "What this means: " + interpretation.get("what_this_means", "") + "\n"
             "What this does not mean: " + interpretation.get("what_this_does_not_mean", "")
         )
@@ -3205,6 +3267,15 @@ class LabDashboardWindow(QMainWindow):
             headers = ["Blind ID", "Score", "Persist", "Variant", "OCR", "Review", "Processed"]
         self.candidate_table.setColumnCount(len(headers))
         self.candidate_table.setHorizontalHeaderLabels(headers)
+        # Keep the blind ID, role and measurement readable in the narrow
+        # review pane. Scroll long paths and notes instead of squeezing scores.
+        metrics = self.candidate_table.fontMetrics()
+        samples = {"Blind ID": "B000000", "Score": "Unscored OCR", "Role": "Synthetic negative calibration",
+                   "Persist": "0.000000", "Variant": "grayscale", "q": "n/a"}
+        for column, name in enumerate(headers):
+            width = max(metrics.horizontalAdvance(name) + 36,
+                        metrics.horizontalAdvance(samples.get(name, "M" * 12)) + 16)
+            self.candidate_table.setColumnWidth(column, width)
         self.candidate_table.setRowCount(len(candidates))
         for row, candidate in enumerate(candidates):
             common = [
@@ -3523,6 +3594,8 @@ class LabDashboardWindow(QMainWindow):
             self.add_capture_button,
             self.run_demo_button,
             self.home_demo_button,
+            self.try_ocr_controls_button,
+            self.compare_ocr_controls_button,
             self.home_veilbreak_button,
             self.veilbreak_protocols_button,
             self.veilbreak_experiments_button,

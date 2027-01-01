@@ -5,6 +5,8 @@ from __future__ import annotations
 import csv
 import shutil
 import tempfile
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +17,7 @@ from .manifest import latest_run_dir, load_manifest, load_or_create_manifest, wr
 from .pipeline import run_experiment, unblind_latest_run as _unblind_latest_run
 from .protocols import describe_protocol, list_protocol_presets as _list_protocol_presets
 from .report import build_report, PAIR_QUALITY_REPORT_VERSION
-from .report import write_html_report
+from .report import recorded_analysis_build, write_html_report
 from .capture_inference import STATISTICS_VERSION
 from .metric_validity import METRIC_VALIDITY_VERSION
 from .capture_protocol import normalize_study_context
@@ -34,21 +36,31 @@ def create_experiment(experiment_dir: Path) -> dict[str, Any]:
     return load_or_create_manifest(Path(experiment_dir))
 
 
-def run_bundled_demo(experiment_base: Path, max_frames: int = 8, protocol: str = "anomaly") -> dict[str, Any]:
-    """Run practice fixtures in a fresh folder without changing any existing experiment."""
-    from .fixtures import fixture_metadata
-    from .runtime import resource_path
-
+@contextmanager
+def _new_practice_experiment(experiment_base: Path):
     base = Path(experiment_base).expanduser().resolve()
     base.parent.mkdir(parents=True, exist_ok=True)
-    # mkdtemp reserves a new directory atomically, even when a user chooses an
-    # existing personal experiment as the demo base. Only this new directory
-    # belongs to the demo and may be removed if the task fails.
+    # Reserve a unique sibling; never use or remove an existing experiment.
     experiment_dir = Path(tempfile.mkdtemp(prefix=base.name + "-", dir=base.parent))
     try:
         manifest = create_experiment(experiment_dir)
         manifest["experiment_purpose"] = "demo"
         write_manifest(experiment_dir, manifest)
+        yield experiment_dir
+    except Exception:
+        cleanup_target = experiment_dir.resolve()
+        if cleanup_target != experiment_dir or cleanup_target.parent != base.parent:
+            raise RuntimeError("Practice folder location changed; it was left untouched for review.")
+        shutil.rmtree(cleanup_target)
+        raise
+
+
+def run_bundled_demo(experiment_base: Path, max_frames: int = 8, protocol: str = "anomaly") -> dict[str, Any]:
+    """Run practice fixtures in a fresh folder without changing any existing experiment."""
+    from .fixtures import fixture_metadata
+    from .runtime import resource_path
+
+    with _new_practice_experiment(experiment_base) as experiment_dir:
         for fixture_id, filename, role in (
             ("commons-young-double-slit", "commons-young-double-slit.ogv", "laser"),
             ("commons-double-slit-experiment", "commons-double-slit-experiment.webm", "control"),
@@ -64,12 +76,84 @@ def run_bundled_demo(experiment_base: Path, max_frames: int = 8, protocol: str =
             primary_metric=preset["primary_metric"], control_generation="standard", blind_seed=20260710,
         )
         return {"experiment_dir": str(experiment_dir), "run": run}
-    except Exception:
-        cleanup_target = experiment_dir.resolve()
-        if cleanup_target.parent != base.parent or not cleanup_target.name.startswith(base.name + "-"):
-            raise RuntimeError("Practice folder location changed; it was left untouched for review.")
-        shutil.rmtree(cleanup_target)
-        raise
+
+
+def run_review_controls(experiment_base: Path) -> dict[str, Any]:
+    """Practice OCR review on known text and blank speckle, entirely offline."""
+    from . import review_clips
+    from .protocols import get_protocol_preset
+
+    with _new_practice_experiment(experiment_base) as experiment_dir:
+        manifest = load_manifest(experiment_dir)
+        manifest["practice_kind"] = "matched_ocr_controls"
+        write_manifest(experiment_dir, manifest)
+        # Persist the generated inputs for later replay, but avoid storing the
+        # filename-to-answer mapping in the folder used for blinded review.
+        media = experiment_dir / "practice-inputs"
+        media.mkdir()
+        with tempfile.TemporaryDirectory(prefix="laserlab-control-input-") as temporary:
+            clips = Path(temporary) / "clips"
+            review_clips.generate(clips)
+            for filename, role in (
+                ("known-text.avi", "synthetic_positive"),
+                ("no-text-speckle.avi", "synthetic_negative"),
+            ):
+                source = media / f"clip-{uuid.uuid4().hex}.avi"
+                shutil.copyfile(clips / filename, source)
+                add_capture(
+                    experiment_dir, source, "video", role,
+                    frame_interval=review_clips.FPS,
+                    max_frames=3, deduplicate=False,
+                    capture_metadata={"footage_class": "calibration_fixture"},
+                )
+        preset = get_protocol_preset("ocr")
+        run = run_analysis(
+            experiment_dir, profile=preset["profile"], protocol="ocr",
+            primary_metric=preset["primary_metric"], control_generation="none",
+        )
+        return {"experiment_dir": str(experiment_dir), "run": run}
+
+
+def load_review_control_pair(experiment_dir: Path, *, expected_run_id: str | None = None) -> list[dict[str, Any]]:
+    """Read the same time and processing variant from both unblinded practice clips."""
+    experiment_dir = Path(experiment_dir).resolve()
+    if (experiment_dir / "manifest.json").is_symlink():
+        return []
+    manifest = load_manifest(experiment_dir)
+    if (manifest.get("experiment_purpose") != "demo"
+            or manifest.get("practice_kind") != "matched_ocr_controls"
+            or not isinstance(manifest.get("outputs"), dict)
+            or manifest.get("outputs", {}).get("review_state") != "unblinded"):
+        return []
+    run_dir = latest_run_dir(experiment_dir, manifest)
+    results = run_dir / "results.json"
+    if results.is_symlink() or (expected_run_id is not None and expected_run_id != run_dir.name):
+        return []
+    run = load_json(results)
+    if (not isinstance(run, dict) or run.get("run_id") != run_dir.name
+            or not manifest.get("experiment_id") or run.get("experiment_id") != manifest["experiment_id"]
+            or not isinstance(run.get("review_state"), dict) or run["review_state"].get("unblinded") is not True
+            or not isinstance(run.get("results"), list)):
+        return []
+    roles = ("synthetic_positive", "synthetic_negative")
+    matched: dict[str, dict[str, dict[str, Any]]] = {role: {} for role in roles}
+    for frame in run["results"]:
+        if not isinstance(frame, dict):
+            return []
+        role = frame.get("unblinded_label")
+        variant = frame.get("preprocessing_variant")
+        if isinstance(role, str) and role in matched and frame.get("timestamp_ms") == 1000 and isinstance(variant, str):
+            if variant in matched[role]:
+                return []
+            matched[role][variant] = frame
+    common = set(matched[roles[0]]) & set(matched[roles[1]])
+    if not common:
+        return []
+    variant = "grayscale" if "grayscale" in common else min(common)
+    pair = [matched[role][variant] for role in roles]
+    if not pair[0].get("preprocessing_hash") or pair[0]["preprocessing_hash"] != pair[1].get("preprocessing_hash"):
+        return []
+    return pair
 
 
 def record_replication_plan(experiment_dir: Path, hypothesis_token: str, independent_acquisition: bool,
@@ -422,6 +506,8 @@ def load_latest_report(experiment_dir: Path) -> dict[str, Any]:
     run_dir = latest_run_dir(experiment_dir, manifest)
     results_path = run_dir / "results.json"
     report_path = run_dir / "report.json"
+    if any(path.is_symlink() for path in (results_path, report_path, run_dir / "report.html")):
+        raise ValueError("Saved reports and results must be regular files in the selected run.")
     if not report_path.exists():
         run_record = load_json(results_path)
         report = build_report(experiment_dir, run_dir, run_record)
@@ -432,16 +518,47 @@ def load_latest_report(experiment_dir: Path) -> dict[str, Any]:
     aggregate = report.get("aggregate_statistics", {})
     old_metric = (aggregate.get("primary_metric") == "ocr_symbol_score"
                   and aggregate.get("primary_metric_validity", {}).get("version") != METRIC_VALIDITY_VERSION)
-    if old_statistics or old_metric or report.get("pair_quality_report_version") != PAIR_QUALITY_REPORT_VERSION:
-        report = build_report(experiment_dir, run_dir, load_json(results_path), write_html=False)
-        # Preserve old artifacts byte-for-byte; point the UI at a versioned view.
-        suffix = "metric-validity-v1" if old_metric else "statistics-v2" if old_statistics else "pair-quality-v1"
-        report_path = run_dir / f"report.{suffix}.json"
-        html_path = run_dir / f"report.{suffix}.html"
-        report["artifacts"].update(report_json=relative_to(report_path, experiment_dir),
-                                   report_html=relative_to(html_path, experiment_dir))
-        write_json(report_path, report)
-        write_html_report(html_path, report)
+    old_pair_quality = report.get("pair_quality_report_version") != PAIR_QUALITY_REPORT_VERSION
+    needs_existing_migration = old_statistics or old_metric or old_pair_quality
+    provenance_only = "analysis_build" not in report and results_path.is_file() and not needs_existing_migration
+    if needs_existing_migration or provenance_only:
+        # Preserve the original files; build the view from the saved run, not
+        # from the version of whichever app happens to open it today.
+        suffix = ("metric-validity-v1" if old_metric else "statistics-v2" if old_statistics else
+                  "pair-quality-v1" if old_pair_quality else "analysis-build-v1")
+        view_report = run_dir / f"report.{suffix}.json"
+        view_html = run_dir / f"report.{suffix}.html"
+        try:
+            archived = load_json(results_path)
+            if not isinstance(archived, dict):
+                raise ValueError("Saved run results must be a JSON object.")
+            if provenance_only:
+                if archived.get("run_id") != run_dir.name or report.get("run_id") != run_dir.name:
+                    raise ValueError("Build provenance must come from the same saved run.")
+                # Keep the recorded review and findings. Adding a build label
+                # must not re-evaluate the analysis or change its review state.
+                updated = {**report, "analysis_build": recorded_analysis_build(archived)}
+            else:
+                updated = build_report(experiment_dir, run_dir, archived, write_html=False)
+            updated["artifacts"] = {**updated["artifacts"],
+                                    "report_json": relative_to(view_report, experiment_dir),
+                                    "report_html": relative_to(view_html, experiment_dir)}
+            # A restored archive may have links in place of the derived views.
+            # Never write through them to the original analysis or other files.
+            with tempfile.TemporaryDirectory(dir=run_dir) as staging:
+                json_copy = Path(staging) / view_report.name
+                html_copy = Path(staging) / view_html.name
+                write_json(json_copy, updated)
+                write_html_report(html_copy, updated)
+                json_copy.replace(view_report)
+                html_copy.replace(view_html)
+        except (OSError, ValueError, KeyError, TypeError):
+            if needs_existing_migration:
+                raise
+            # A legacy report can still be opened when the saved run is
+            # missing needed fields or an archive is read-only.
+        else:
+            report, report_path, html_path = updated, view_report, view_html
     report["local_paths"] = {
         "run_dir": str(run_dir),
         "results_json": str(results_path),

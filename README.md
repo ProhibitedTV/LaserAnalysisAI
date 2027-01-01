@@ -62,20 +62,19 @@ then choose the desired references under **Appearance > OCR reference fonts…**
 The wordmark font menu does not enable comparisons, and optional English
 Tesseract remains separate. See the [specific-font field check](docs/field-test/font-subsets.md).
 
-## What's new in v0.10.1
+## What's new in v0.11.0
 
-- Start with a single demo button. Open **How it works** for a short guide,
-  or focus a control and press **F1**. **Accessibility** offers larger text,
-  four themes and [five language previews](docs/interface-languages.md).
-- **Explore Veilbreak protocols** searches the downloaded public catalog.
-  Enter a numeric ID with a leading `#` to find one record. Preview the reported
-  optical settings, open your project and confirm the destination before linking.
-  The link stays local. The bridge sends no results or recordings.
-- Recover from a wrong recording type or an unwritable log folder.
-  Linux source installs check that OpenCV loads before importing media.
-- Inspect the selected OCR crop and copy a path-free evidence note after
-  revealing sources. The seven reference fonts and optional English Tesseract
-  remain separate. Interface languages do not change OCR models.
+- Choose **Practice reading text (OCR)** to try two generated clips offline.
+  Complete the review and reveal the sources to compare a known phrase with
+  blank speckle. [Try the walkthrough](docs/field-test/README.md#optional-time-based-ocr-control-clips).
+- **Help > System Check > Copy build details** lets you share the version,
+  target and revision without personal paths. The CLI offers `build-info`.
+  Reports distinguish the analysis build from the app opening an older run.
+- The [local results exchange](docs/research_exchange.md) can include a linked
+  Veilbreak reference and counts for selected reference fonts after review.
+  Preview the exact document before saving. Nothing is submitted to Veilbreak.
+- Dense speckle takes less time to process. Missing OCR is shown separately
+  from a measured miss on synthetic calibration.
 
 ## LaserLab Dashboard
 

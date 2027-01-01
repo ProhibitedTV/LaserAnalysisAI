@@ -17,6 +17,11 @@ from laserlab.runtime import default_experiments_dir, resource_path
 
 
 if __name__ == "__main__":
+    if "--smoke-ocr-controls" in sys.argv:
+        from gui.first_run_smoke import smoke_ocr_controls
+        smoke_ocr_controls()
+        print("LaserLab sealed OCR practice, reveal and matched previews OK")
+        raise SystemExit(0)
     if "--smoke-first-run" in sys.argv:
         from gui.first_run_smoke import smoke_first_run
         smoke_first_run()

@@ -8,8 +8,9 @@ import logging
 import sys
 from pathlib import Path
 
+from . import __version__
 from .bundle import export_review_bundle
-from .diagnostics import collect_diagnostics, configure_logging, export_support_bundle
+from .diagnostics import build_info_lines, collect_diagnostics, configure_logging, embedded_build_identity, export_support_bundle
 from .ingest import init_experiment
 from .manifest import latest_run_dir, load_manifest
 from .pipeline import run_experiment, unblind_latest_run
@@ -24,12 +25,15 @@ LOGGER = logging.getLogger("laserlab.cli")
 
 
 def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command == "build-info":
+        print("\n".join(build_info_lines(__version__, embedded_build_identity())))
+        return 0
     try:
         configure_logging()
     except OSError:
         pass
-    parser = build_parser()
-    args = parser.parse_args(argv)
     try:
         if args.command == "symbol-compare":
             import cv2
@@ -406,6 +410,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Confirm that participant, subjective, and community context was reviewed before unblinded export.",
     )
+
+    subparsers.add_parser("build-info", help="Print only the app version and embedded build identity.")
 
     diagnostics_parser = subparsers.add_parser(
         "diagnostics",

@@ -30,7 +30,7 @@ if str(ROOT) not in sys.path:
 from laserlab import __version__  # noqa: E402
 from laserlab.fixtures import FIXTURE_CATALOG, validate_fixture_catalog  # noqa: E402
 from laserlab.branding import BRAND_FONT_VARIANTS, KNOWN_FONT_SHA256  # noqa: E402
-from laserlab.diagnostics import BUILD_IDENTITY_RESOURCE  # noqa: E402
+from laserlab.diagnostics import BUILD_IDENTITY_RESOURCE, build_info_lines  # noqa: E402
 
 BUNDLED_METADATA = ("fixture_manifest.json", "ATTRIBUTION.md", "optical_benchmark_reference.json",
                     "optical_benchmark_observations.json")
@@ -267,7 +267,9 @@ def _pyinstaller_command(
     if identity_file is not None:
         command.extend(["--add-data", f"{identity_file}{os.pathsep}."])
     if windowed:
-        command.append("--windowed")
+        # Qt's binary hooks do not include the distribution metadata queried
+        # by System Check. Only the desktop package ships the Qt runtime.
+        command.extend(["--windowed", "--copy-metadata", "PyQt5"])
     command.append(str(ROOT / launcher))
     return command
 
@@ -546,7 +548,12 @@ def _smoke(
         subprocess.run([str(gui_executable), "--smoke-resources"], cwd=unrelated_cwd, check=True, timeout=60)
         subprocess.run([str(gui_executable), "--smoke-demo"], cwd=unrelated_cwd, check=True, timeout=120)
         subprocess.run([str(gui_executable), "--smoke-first-run"], cwd=unrelated_cwd, check=True, timeout=150)
+        subprocess.run([str(gui_executable), "--smoke-ocr-controls"], cwd=unrelated_cwd, check=True, timeout=300)
         subprocess.run([str(cli_product), "--help"], cwd=unrelated_cwd, check=True, timeout=60)
+        details = subprocess.run([str(cli_product), "build-info"], cwd=unrelated_cwd, check=True,
+                                 capture_output=True, text=True, timeout=60)
+        if details.stdout.splitlines() != build_info_lines(__version__, build_identity):
+            raise RuntimeError("Packaged CLI build details do not match the release")
         if fonts_included:
             font_smoke_env = os.environ.copy()
             font_smoke_env["QT_QPA_PLATFORM"] = "offscreen"

@@ -222,7 +222,7 @@ class InterfaceLocalizationTests(unittest.TestCase):
                 window.resize(960, 700)
                 window.show()
                 self.app.processEvents()
-                buttons = (window.home_demo_button, window.home_analyze_button,
+                buttons = (window.try_ocr_controls_button, window.home_analyze_button,
                            window.home_open_button, window.home_veilbreak_button, window.home_walkthrough_button)
                 container = buttons[0].parentWidget()
                 # The five first-run actions no longer demand a wide row, even

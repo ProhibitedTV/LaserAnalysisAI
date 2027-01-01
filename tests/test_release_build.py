@@ -701,6 +701,7 @@ class OptionalCodeOfRealityReleaseTests(unittest.TestCase):
                 "laserlab_launcher.py", "LaserLab", root / "dist", root / "work",
                 root / "spec", True, media_dir=root / "public-media", fonts_dir=destination,
             )
+            self.assertEqual(command[command.index("--copy-metadata") + 1], "PyQt5")
             data_args = [command[index + 1] for index, value in enumerate(command) if value == "--add-data"]
             self.assertEqual(len(data_args), 2)
             self.assertTrue(data_args[0].endswith(os.pathsep + "sample_media"))

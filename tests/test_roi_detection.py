@@ -7,9 +7,24 @@ import cv2
 import numpy as np
 
 from laserlab.roi_detection import crop_rois, detect_code_rois, draw_roi_overlay, non_max_suppression
+from laserlab.scientific import glcm_texture_metrics
 
 
 class RoiDetectionTests(unittest.TestCase):
+    def test_texture_pairs_include_both_directions_without_index_overflow(self):
+        # Three undirected pairs: one white/white and two black/white.
+        image = np.array([[255, 255, 0, 255]], dtype=np.uint8)
+        for levels in (16, 32, 256):
+            gap = levels - 1
+            result = glcm_texture_metrics(image, levels)
+            for key, expected in {
+                "contrast": 2 * gap ** 2 / 3,
+                "homogeneity": (1 + 2 / (1 + gap)) / 3,
+                "energy": np.sqrt(1 / 3),
+                "entropy": np.log2(3),
+            }.items():
+                self.assertAlmostEqual(result[key], expected, delta=0.00000051)
+
     def test_synthetic_text_produces_ranked_code_roi(self) -> None:
         image = np.full((180, 360), 18, dtype=np.uint8)
         cv2.putText(image, "A7 GRID", (58, 108), cv2.FONT_HERSHEY_SIMPLEX, 1.55, 235, 3, cv2.LINE_AA)
